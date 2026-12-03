@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>紧束缚近似</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* 布局:页头 + 8 个步骤;主画布(全宽);副画布 | 本步讲解(要点 + 推理链 + 试一试);控制;名词解释;原理与公式。 */
+:root{
+  --bg:#F1F1F5; --surface:#FFFFFF; --surface-2:#F5F5F9; --ink:#191A24; --muted:#5E6072; --line:#D8D9E3;
+  --accent:#4C3FB8; --accent-ink:#FFFFFF; --accent-soft:#E7E4FA;
+  --atom:#3B3D52; --pos:#E03131; --neg:#1C7ED6; --wave:#4C3FB8; --c1:#E8590C; --c2:#2B8A3E; --c3:#C2255C; --gap:#E03131;
+  --grid:rgba(25,26,36,.08); --tick:rgba(25,26,36,.45); --pill:rgba(255,255,255,.93); --canvas:#FBFBFD;
+  --f-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --f-num:ui-monospace,"SF Mono","Cascadia Mono",Consolas,"Roboto Mono",Menlo,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0E0E14; --surface:#16161F; --surface-2:#1C1C27; --ink:#E6E6F0; --muted:#9A9CB2; --line:#2B2C3A;
+  --accent:#A89BFF; --accent-ink:#0E0E14; --accent-soft:#25213F;
+  --atom:#C9CBE0; --pos:#FF6B6B; --neg:#74C0FC; --wave:#A89BFF; --c1:#FFA94D; --c2:#69DB7C; --c3:#F783AC; --gap:#FF6B6B;
+  --grid:rgba(230,230,240,.07); --tick:rgba(230,230,240,.45); --pill:rgba(22,22,31,.93); --canvas:#12121A;
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0E0E14; --surface:#16161F; --surface-2:#1C1C27; --ink:#E6E6F0; --muted:#9A9CB2; --line:#2B2C3A;
+  --accent:#A89BFF; --accent-ink:#0E0E14; --accent-soft:#25213F;
+  --atom:#C9CBE0; --pos:#FF6B6B; --neg:#74C0FC; --wave:#A89BFF; --c1:#FFA94D; --c2:#69DB7C; --c3:#F783AC; --gap:#FF6B6B;
+  --grid:rgba(230,230,240,.07); --tick:rgba(230,230,240,.45); --pill:rgba(22,22,31,.93); --canvas:#12121A;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{background:var(--bg);color:var(--ink);margin:0}
+body{font-family:var(--f-ui);font-size:15px;line-height:1.6}
+.wrap{max-width:1320px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
+header{display:flex;flex-direction:column;gap:10px}
+.eyebrow{font-size:12px;letter-spacing:.14em;color:var(--muted);margin:0 0 4px}
+h1{font-size:clamp(24px,3.2vw,34px);line-height:1.15;margin:0;font-weight:750}
+.lede{margin:6px 0 0;color:var(--muted);max-width:86ch}
+.tabs{display:flex;flex-wrap:wrap;gap:8px}
+.tab{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:7px 12px 6px;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;line-height:1.25}
+.tab small{font-size:11.5px;color:var(--muted)}
+.tab:hover{border-color:var(--accent)}
+.tab[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent)}
+button:focus-visible,input:focus-visible,summary:focus-visible,canvas:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;min-width:0;display:flex;flex-direction:column}
+.panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:6px 12px;padding:10px 14px 8px;flex-wrap:wrap}
+.panel-head b{font-size:14px;font-weight:650}
+.panel-head span{font-size:12px;color:var(--muted)}
+.cv{position:relative;width:100%;background:var(--canvas)}
+.cv canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#aBox{aspect-ratio:2.5/1;min-height:240px}
+#bBox{aspect-ratio:1.3/1}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px 16px;min-width:0;display:flex;flex-direction:column;gap:10px}
+.card h2{font-size:13px;margin:0;color:var(--muted);font-weight:600;letter-spacing:.06em}
+.lesson h3{margin:0;font-size:17px}
+.lesson p{margin:0;font-size:14.5px}
+.lesson ul,.lesson ol{margin:0;padding-left:20px;font-size:14px}
+.lesson li+li{margin-top:3px}
+.chain{border-left:3px solid var(--accent);padding:6px 0 6px 12px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.chain .q{font-family:"Times New Roman",Times,serif;font-size:16px;background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:4px 8px;overflow-x:auto;white-space:nowrap}
+.chain .q small{font-family:var(--f-ui);font-size:12px;color:var(--muted);margin-left:8px}
+.try{background:var(--accent-soft);border-radius:8px;padding:8px 12px;font-size:14px}
+.try b{color:var(--accent)}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 20px;align-items:end}
+.field{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center}
+.field label{font-size:13.5px}
+.field output{font-family:var(--f-num);font-size:13px;font-weight:600}
+.field input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--accent);margin:0}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btn{font:inherit;font-size:14px;border-radius:8px;padding:7px 12px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.read{font-family:var(--f-num);font-size:13.5px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;white-space:pre-wrap}
+.term{border-bottom:1.5px dotted var(--accent);cursor:help}
+.tip{position:fixed;z-index:50;max-width:min(340px,calc(100vw - 24px));background:var(--surface);color:var(--ink);border:1px solid var(--accent);border-radius:8px;padding:9px 11px;font-size:13.5px;line-height:1.55;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+.tip b{color:var(--accent)}
+.gloss{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.gloss div{border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:var(--surface-2);font-size:13.5px}
+.gloss div b{display:block;color:var(--accent);margin-bottom:2px}
+details.theory{background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+details.theory>summary{cursor:pointer;padding:14px 16px;font-weight:650;list-style:none;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+details.theory>summary::-webkit-details-marker{display:none}
+details.theory>summary::before{content:"";width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .15s}
+details.theory[open]>summary::before{transform:rotate(45deg)}
+details.theory>summary span{font-weight:400;color:var(--muted);font-size:13px}
+.tb{padding:0 16px 20px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 32px}
+.tb h3{font-size:15px;margin:0 0 6px}
+.tb p{margin:0 0 8px}
+.eq{font-family:"Times New Roman",Times,serif;font-size:17px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:6px 0 10px;overflow-x:auto;white-space:nowrap}
+@media (max-width:900px){.pair,.tb{grid-template-columns:minmax(0,1fr)} #aBox{aspect-ratio:1.6/1} .tab{flex:1 1 calc(50% - 8px)}}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <div>
+      <p class="eyebrow">固体物理 · 黄昆 §4-5 紧束缚近似——原子轨道线性组合法 · 交互演示</p>
+      <h1>紧束缚近似:从原子能级“长”出能带</h1>
+      <p class="lede">近自由电子近似从“自由电子”出发;<span class="term" data-t="紧束缚近似">紧束缚近似</span>从另一端出发:电子大部分时间被束缚在某个原子附近,只是偶尔“跳”到邻近原子上。按顺序点下面 8 步,每一步都对应教材里的一段推理。</p>
+    </div>
+    <div class="tabs" role="group" aria-label="步骤" id="tabs"></div>
+  </header>
+
+  <section class="panel">
+    <div class="panel-head"><b id="aTitle"></b><span id="aSub"></span></div>
+    <div class="cv" id="aBox"><canvas id="cvA"></canvas></div>
+  </section>
+
+  <section class="pair">
+    <div class="panel">
+      <div class="panel-head"><b id="bTitle"></b><span id="bSub"></span></div>
+      <div class="cv" id="bBox"><canvas id="cvB"></canvas></div>
+    </div>
+    <div class="card lesson" id="lesson"></div>
+  </section>
+
+  <section class="card">
+    <h2>控制</h2>
+    <div class="ctl" id="ctl"></div>
+    <div class="btns" id="btns"></div>
+    <div class="read" id="read" hidden></div>
+  </section>
+
+  <section class="card">
+    <h2>名词解释(物理意义;正文里带虚线下划线的词可以点开)</h2>
+    <div class="gloss" id="gloss"></div>
+  </section>
+
+  <details class="theory">
+    <summary>原理与公式(黄昆 式 4-49 ~ 4-66)<span>模型 · 方程组 · 布洛赫和 · E(k) · 简单立方 s/p 带 · 瓦尼尔函数</span></summary>
+    <div class="tb">
+      <section><h3>1. 出发点</h3><p>孤立原子:[−ħ²∇²/2m + V(r − R<sub>m</sub>)]φ<sub>i</sub> = ε<sub>i</sub>φ<sub>i</sub>(4-49)。晶体:[−ħ²∇²/2m + U(r)]ψ = Eψ,U(r) 是各原子势之和。把 U − V(r − R<sub>m</sub>) 当作微扰。N 个原子各有一个能量为 ε<sub>i</sub> 的轨道,这是 N 重简并,所以零级波函数取它们的线性组合:</p><div class="eq">ψ(r) = Σ<sub>m</sub> a<sub>m</sub> φ<sub>i</sub>(r − R<sub>m</sub>)  (4-50)</div></section>
+      <section><h3>2. 方程组与交叠积分</h3><p>代入、利用近似正交 ∫φ*(r−R<sub>n</sub>)φ(r−R<sub>m</sub>)dr ≈ δ<sub>nm</sub>(4-52),积分只依赖相对位置:</p><div class="eq">J(R<sub>n</sub> − R<sub>m</sub>) = −∫φ*(ξ − (R<sub>n</sub>−R<sub>m</sub>))[U(ξ) − V(ξ)]φ(ξ)dξ  (4-54)</div><div class="eq">−Σ<sub>m</sub> a<sub>m</sub> J(R<sub>n</sub> − R<sub>m</sub>) = (E − ε<sub>i</sub>) a<sub>n</sub>  (4-55)</div></section>
+      <section><h3>3. 解与能带</h3><div class="eq">a<sub>m</sub> = C e<sup>ik·R<sub>m</sub></sup>  (4-56) ;&nbsp; ψ<sub>k</sub> = (1/√N) Σ<sub>m</sub> e<sup>ik·R<sub>m</sub></sup>φ(r − R<sub>m</sub>)  (4-57)</div><div class="eq">E(k) = ε<sub>i</sub> − Σ<sub>s</sub> J(R<sub>s</sub>) e<sup>−ik·R<sub>s</sub></sup> = ε<sub>i</sub> − J<sub>0</sub> − Σ<sub>近邻</sub> J(R<sub>s</sub>) e<sup>−ik·R<sub>s</sub></sup>  (4-58, 4-60)</div><p>k 取简约区内 N 个值,得到 N 个准连续能级:一条能带。</p></section>
+      <section><h3>4. 简单立方</h3><div class="eq">s 带:E(k) = ε<sub>s</sub> − J<sub>0</sub> − 2J<sub>1</sub>(cos k<sub>x</sub>a + cos k<sub>y</sub>a + cos k<sub>z</sub>a)  (4-62)</div><p>Γ:ε<sub>s</sub> − J<sub>0</sub> − 6J<sub>1</sub>;X:ε<sub>s</sub> − J<sub>0</sub> − 2J<sub>1</sub>;R:ε<sub>s</sub> − J<sub>0</sub> + 6J<sub>1</sub>;带宽 12J<sub>1</sub>。</p><div class="eq">p<sub>x</sub> 带:E = ε<sub>p</sub> − J<sub>0</sub> − 2J<sub>1</sub>cos k<sub>x</sub>a − 2J<sub>2</sub>(cos k<sub>y</sub>a + cos k<sub>z</sub>a),J<sub>1</sub> &lt; 0,J<sub>2</sub> &gt; 0  (4-63)</div></section>
+      <section><h3>5. 能级与能带的对应</h3><p>内层轨道很局域,交叠小,能带窄;外层轨道交叠大,能带宽。能带接近、交叠时,不同原子态之间会混合(如 s–p 混合、Si 的 sp³ 杂化),此时能带对应的是分子轨道(成键态 → 价带,反键态 → 导带)。</p></section>
+      <section><h3>6. 瓦尼尔函数</h3><div class="eq">ψ<sub>nk</sub> = (1/√N) Σ<sub>n</sub> e<sup>ik·R<sub>n</sub></sup> W<sub>n</sub>(r − R<sub>n</sub>) ;&nbsp; W<sub>n</sub>(r − R<sub>n</sub>) = (1/√N) Σ<sub>k</sub> e<sup>−ik·R<sub>n</sub></sup> ψ<sub>nk</sub>  (4-66)</div><p>布洛赫函数与瓦尼尔函数互为“傅里叶变换”。不同格点的瓦尼尔函数相互正交;紧束缚下它近似就是原子轨道。</p></section>
+    </div>
+  </details>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const TAU = Math.PI * 2, PI = Math.PI;
+
+/* ================= 名词解释 ================= */
+const GL = {
+  '紧束缚近似': '假设电子主要被束缚在某个原子附近,原子之间的影响只是小小的“扰动”。适合内层电子、过渡金属的 d 电子、绝缘体等原子间交叠不大的情况。',
+  '原子轨道': '孤立原子中电子的波函数 φ(r),例如 1s、2s、2p。它描写电子云在原子周围的分布,离原子越远越小。',
+  '原子能级': '孤立原子中电子允许的能量 ε,如 ε_s、ε_p。N 个相距很远的相同原子,每个能级都是 N 重简并的。',
+  '简并': '几个不同的状态具有完全相同的能量。N 个孤立原子的同一能级有 N 个“座位”,能量一样,所以是 N 重简并。',
+  '线性组合': '把几个函数各乘一个系数再相加。LCAO(原子轨道线性组合)就是把每个原子上的轨道乘以系数 a_m 加起来,作为晶体中电子的波函数。',
+  '微扰': '在一个已经会解的问题上加一个“小改动”,用近似的方法求新的解。这里已会解的是孤立原子,小改动是其它原子的势场 U − V。',
+  '周期场': '晶体中所有原子势场叠加起来的势能 U(r),它以晶格周期重复。',
+  '交叠积分': 'J(R) 衡量相距 R 的两个原子的轨道“重叠了多少”,并且乘上了这里的势场。它的物理意义是电子从一个原子“跳”到另一个原子的难易程度——跳得越容易,能带越宽。',
+  '近似正交': '假设不同原子上的轨道互不重叠(∫φ_nφ_m ≈ 0)。原子靠得越近,这个假设越差,但它不改变紧束缚的基本结论。',
+  '布洛赫和': '形如 (1/√N)Σ e^{ik·R_m}φ(r−R_m) 的波函数:每个原子上放同一个轨道,相邻原子之间多一个相位 e^{ik·a}。它天然满足布洛赫定理。',
+  '布洛赫函数': '晶体中电子波函数的普遍形式 ψ_k = e^{ik·r}u_k(r),u 具有晶格周期性。平移一个格矢 R,波函数只多一个相位 e^{ik·R}。',
+  '能带': '由 N 个原子的同一能级展开成的 N 个非常靠近的能级,看起来像一条连续的“带”。',
+  '准连续': '能级之间的间隔极小(N ≈ 10²³),实际上可以看作连续,但严格说仍是一个个分立的值。',
+  '带宽': '能带最高处与最低处的能量差。一维近邻紧束缚是 4J₁,简单立方 s 带是 12J₁。轨道交叠越大,带宽越大。',
+  '近邻': '离某个格点最近的那些格点。次近邻是第二近的。紧束缚中通常只保留近邻的交叠积分。',
+  '简单立方': '格点排在立方体顶点上的晶格。每个格点有 6 个近邻,位于 (±a,0,0)、(0,±a,0)、(0,0,±a)。',
+  'Γ点': '布里渊区中心 k = 0。所有原子轨道同相叠加。',
+  'X点': '简单立方布里渊区一个面的中心,k = (π/a, 0, 0)。',
+  'M点': '简单立方布里渊区一条棱的中点,k = (π/a, π/a, 0)。',
+  'R点': '简单立方布里渊区的顶角,k = (π/a, π/a, π/a)。',
+  's轨道': '球对称的原子轨道,各个方向都一样,没有正负瓣之分(偶宇称)。',
+  'p轨道': '哑铃形的原子轨道,有方向性:p_x 沿 x 轴伸出两瓣,一瓣为正、一瓣为负(奇宇称)。三个 p 轨道 p_x、p_y、p_z 能量相同(三重简并)。',
+  '宇称': '波函数在 r → −r 下的变化:不变叫偶宇称(如 s),变号叫奇宇称(如 p)。',
+  '杂化': '同一原子的几个轨道(如一个 s 和三个 p)重新组合成几个新的等价轨道(sp³),它们指向四面体的四个顶角,便于和邻近原子成键。',
+  '成键态': '两个原子轨道同号相加,电子云集中在两原子之间,能量降低。在 Si 等晶体中,成键态展宽成价带。',
+  '反键态': '两个原子轨道异号相加,两原子之间出现节面,能量升高。在 Si 等晶体中,反键态展宽成导带。',
+  '价带': '被价电子填满的最高能带。',
+  '导带': '价带上方最近的空能带(或部分填充的带)。',
+  '能隙': '两条能带之间不允许的能量区间,也叫禁带。',
+  '瓦尼尔函数': '把同一能带中所有 k 的布洛赫函数按特定相位叠加起来,得到的局域在某个格点附近的函数。它和布洛赫函数是同一套状态的两种“看法”:一个局域,一个扩展。'
+};
+$('gloss').innerHTML = Object.entries(GL).map(([k, v]) => `<div><b>${k}</b>${v}</div>`).join('');
+const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; document.body.appendChild(tip);
+let tipFor = null;
+function showTip(el) { const t = el.dataset.t; tip.innerHTML = `<b>${t}</b><br>${GL[t] || ''}`; tip.hidden = false; const r = el.getBoundingClientRect(); const tw = tip.offsetWidth, th = tip.offsetHeight; let x = Math.min(window.innerWidth - tw - 12, Math.max(12, r.left)); let y = r.bottom + 6; if (y + th > window.innerHeight - 8) y = r.top - th - 6; tip.style.left = x + 'px'; tip.style.top = y + 'px'; tipFor = el; }
+document.addEventListener('mouseover', e => { const el = e.target.closest('.term'); if (el) showTip(el); });
+document.addEventListener('mouseout', e => { const el = e.target.closest('.term'); if (el && tipFor === el) { tip.hidden = true; tipFor = null; } });
+document.addEventListener('click', e => { const el = e.target.closest('.term'); if (el) { if (tipFor === el && !tip.hidden) { tip.hidden = true; tipFor = null; } else showTip(el); } else if (!e.target.closest('.tip')) { tip.hidden = true; tipFor = null; } });
+const T = (w, l) => `<span class="term" data-t="${w}">${l || w}</span>`;
+
+/* ================= 画布工具 ================= */
+let C = {};
+const VARS = ['bg','surface','surface-2','ink','muted','line','accent','atom','pos','neg','wave','c1','c2','c3','gap','grid','tick','pill','canvas','f-ui','f-num'];
+function readColors() { const cs = getComputedStyle(document.documentElement); VARS.forEach(v => C[v] = cs.getPropertyValue('--' + v).trim()); }
+const cvs = {}; let dpr = 1;
+function setup(id) { const c = $(id); cvs[id] = { c, g: c.getContext('2d'), w: 0, h: 0 }; new ResizeObserver(() => { const r = c.getBoundingClientRect(); dpr = Math.min(devicePixelRatio || 1, 2); Object.assign(cvs[id], { w: r.width, h: r.height }); c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr); }).observe(c.parentElement); }
+['cvA', 'cvB'].forEach(setup);
+function begin(id) { const o = cvs[id]; o.g.setTransform(dpr, 0, 0, dpr, 0, 0); o.g.clearRect(0, 0, o.w, o.h); return o; }
+function arrow(g, x1, y1, x2, y2, col, lw = 2.2) {
+  const L = Math.hypot(x2 - x1, y2 - y1); if (L < 3) return;
+  const a = Math.atan2(y2 - y1, x2 - x1), hs = Math.min(9, L * .45);
+  g.strokeStyle = col; g.fillStyle = col; g.lineWidth = lw;
+  g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2 - Math.cos(a) * hs * .8, y2 - Math.sin(a) * hs * .8); g.stroke();
+  g.beginPath(); g.moveTo(x2, y2); g.lineTo(x2 - Math.cos(a - .45) * hs, y2 - Math.sin(a - .45) * hs); g.lineTo(x2 - Math.cos(a + .45) * hs, y2 - Math.sin(a + .45) * hs); g.closePath(); g.fill();
+}
+function pill(g, txt, x, y, col, align = 'center', size = 12) {
+  g.font = `600 ${size}px ${C['f-ui']}`; const tw = g.measureText(txt).width + 10, h = size + 7;
+  const x0 = align === 'center' ? x - tw / 2 : align === 'right' ? x - tw : x;
+  g.fillStyle = C.pill; g.beginPath(); g.roundRect ? g.roundRect(x0, y - h / 2, tw, h, 4) : g.rect(x0, y - h / 2, tw, h); g.fill();
+  g.fillStyle = col; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(txt, x0 + 5, y + .5);
+}
+function txt(g, s, x, y, col, size = 12, align = 'center', base = 'middle', weight = 500) { g.font = `${weight} ${size}px ${C['f-ui']}`; g.fillStyle = col; g.textAlign = align; g.textBaseline = base; g.fillText(s, x, y); }
+function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(raw))); const f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; }
+// 通用坐标系
+function axes(g, W, H, o) {
+  const { x0, x1, y0, y1, L = 46, R = 14, T = 14, B = 30, xl = '', yl = '', xt = null } = o;
+  const pw = W - L - R, ph = H - T - B, X = x => L + (x - x0) / (x1 - x0) * pw, Y = y => T + ph - (y - y0) / (y1 - y0) * ph;
+  g.strokeStyle = C.grid; g.lineWidth = 1; g.font = `10.5px ${C['f-num']}`; g.fillStyle = C.muted;
+  const ys = niceStep((y1 - y0) / 5); g.textAlign = 'right'; g.textBaseline = 'middle';
+  for (let y = Math.ceil(y0 / ys) * ys; y <= y1 + 1e-9; y += ys) { g.beginPath(); g.moveTo(L, Y(y)); g.lineTo(L + pw, Y(y)); g.stroke(); g.fillText(+y.toFixed(2) + '', L - 5, Y(y)); }
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  if (xt) xt.forEach(([v, s]) => { g.beginPath(); g.moveTo(X(v), T); g.lineTo(X(v), T + ph); g.stroke(); g.fillText(s, X(v), T + ph + 5); });
+  else { const xs = niceStep((x1 - x0) / 6); for (let x = Math.ceil(x0 / xs) * xs; x <= x1 + 1e-9; x += xs) { g.beginPath(); g.moveTo(X(x), T); g.lineTo(X(x), T + ph); g.stroke(); g.fillText(+x.toFixed(2) + '', X(x), T + ph + 5); } }
+  g.strokeStyle = C.tick; g.beginPath(); g.moveTo(L, T); g.lineTo(L, T + ph); g.lineTo(L + pw, T + ph); g.stroke();
+  g.fillStyle = C.muted; g.font = `11px ${C['f-ui']}`; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(yl, L + 5, T + 2);
+  g.textAlign = 'right'; g.textBaseline = 'bottom'; g.fillText(xl, L + pw - 4, T + ph - 3);
+  return { X, Y, L, T, pw, ph };
+}
+function curve(g, fn, a, b, X, Y, col, lw = 2, dash = [], n = 300) { g.strokeStyle = col; g.lineWidth = lw; g.setLineDash(dash); g.beginPath(); for (let i = 0; i <= n; i++) { const x = a + (b - a) * i / n, y = fn(x); i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)); } g.stroke(); g.setLineDash([]); }
+
+/* ================= 物理 ================= */
+const P = { t: 0, a: 1.6, N: 6, xi: 0.35, k: 0.3, J1: 1, J2: 0, eps: 0, J0: 0.2, Nk: 12, pathS: 0, J1p: -0.9, J2p: 0.35, Vsp: 0.6, siP: 0, wn: 12, wanP: 1, playing: true };
+// 一维模型:原子轨道 φ(x)=e^{−|x|/ξ}/√ξ,原子势 V(x)=−V₀ e^{−x²/2w²}
+const W0 = 0.3, V0 = 2.5;
+const phi = (x, xi = P.xi) => Math.exp(-Math.abs(x) / xi) / Math.sqrt(xi);
+const Vat = x => -V0 * Math.exp(-x * x / (2 * W0 * W0));
+const Utot = (x, a) => { let s = 0; for (let m = -10; m <= 10; m++) s += Vat(x - m * a); return s; };
+let Jc = null;
+function Jcalc(a = P.a, xi = P.xi) {
+  const n = 5000, x0 = -12, x1 = 12, dx = (x1 - x0) / n; let J0 = 0, J1 = 0, J2 = 0, S1 = 0;
+  for (let i = 0; i <= n; i++) { const x = x0 + i * dx, w = (i === 0 || i === n) ? .5 : 1, dU = Utot(x, a) - Vat(x), p0 = phi(x, xi);
+    J0 += -w * p0 * p0 * dU; J1 += -w * phi(x - a, xi) * dU * p0; J2 += -w * phi(x - 2 * a, xi) * dU * p0; S1 += w * phi(x - a, xi) * p0; }
+  return { J0: J0 * dx, J1: J1 * dx, J2: J2 * dx, S1: S1 * dx, a, xi };
+}
+function getJ() { if (!Jc || Jc.a !== P.a || Jc.xi !== P.xi) Jc = Jcalc(); return Jc; }
+const E1d = k => P.eps - P.J0 - 2 * P.J1 * Math.cos(PI * k) - 2 * P.J2 * Math.cos(TAU * k); // k 以 π/a 计
+const Esc = (kx, ky, kz, J1 = P.J1) => -P.J0 - 2 * J1 * (Math.cos(PI * kx) + Math.cos(PI * ky) + Math.cos(PI * kz));
+
+/* ================= 各步骤 ================= */
+const STEPS = [];
+// ---------- ① 能级 → 能带 ----------
+const LV = [ { n: '1s(内层)', e: -6.2, xi: 0.22, w1: 0.06, col: 'c3' }, { n: '2s', e: -3.2, xi: 0.42, w1: 0.55, col: 'c1' }, { n: '2p(外层)', e: -1.4, xi: 0.6, w1: 1.1, col: 'c2' } ];
+const Jlev = (L, a) => L.w1 * Math.exp(-(a - 1) / L.xi); // a=1 时 J = w1
+STEPS.push({
+  tab: ['① 能级 → 能带', '原子靠近'],
+  aT: '原子从远处靠近:轨道开始重叠', aS: '拖动“原子间距 a”,看电子云怎样从各自独立到彼此交叠',
+  bT: '能级怎样分裂成能带', bS: '横轴:原子间距 a(越往右越近);每条线是一个能级',
+  ctl: [['a', '原子间距 a', 0.9, 3.2, 0.01, v => v.toFixed(2) + ' a₀'], ['N', '原子数 N', 2, 16, 1, v => v]],
+  lesson: () => `<h3>① 出发点:孤立原子的能级在晶体中变成能带</h3>
+<p>N 个相同的原子离得很远时,每个原子都有一组${T('原子能级')}(1s、2s、2p…)。同一个能级有 N 个“座位”,能量完全相同——N 重${T('简并')}。</p>
+<div class="chain"><div>原子靠近 → ${T('原子轨道')}开始重叠 → 电子可以从一个原子“跳”到邻近原子 → 简并被打破</div><div>⇒ 每个原子能级分裂成 N 个靠得很近的能级,N 很大时就是一条${T('能带')}(图 4-25、4-28)。</div></div>
+<ul><li>N = 2 时,一个能级分成两个(${T('成键态')}与${T('反键态')}),就像氢分子。</li><li>内层的 1s 轨道很“紧”,几乎不重叠,能带极窄;外层的 2p 轨道伸得远,能带宽,还可能与别的能带交叠。</li></ul>
+<div class="try"><b>试一试:</b>把 a 从 3 慢慢拉到 1,再把 N 从 2 调到 16,看“一条线 → 两条线 → 一条带”。</div>`,
+  drawA(o) {
+    const g = o.g, W = o.w, H = o.h, n = Math.min(P.N, 9), a = P.a, sc = Math.min(W / (n * a + 1.6), 90), x0 = W / 2 - (n - 1) * a * sc / 2, yc = H * 0.55;
+    // 电子云(2p 轨道显示最外层)
+    for (let li = 2; li >= 0; li--) { const L = LV[li]; g.fillStyle = C[L.col]; g.globalAlpha = 0.18;
+      for (let m = 0; m < n; m++) { const cx = x0 + m * a * sc, r = L.xi * 2.6 * sc; const gr = g.createRadialGradient(cx, yc, 0, cx, yc, r); gr.addColorStop(0, C[L.col]); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(cx, yc, r, 0, TAU); g.fill(); } }
+    g.globalAlpha = 1;
+    for (let m = 0; m < n; m++) { const cx = x0 + m * a * sc; g.fillStyle = C.atom; g.beginPath(); g.arc(cx, yc, 6, 0, TAU); g.fill(); }
+    // 交叠程度条
+    LV.forEach((L, i) => { const J = Jlev(L, a), y = 22 + i * 20; txt(g, `${L.n} 轨道交叠 → 跳跃强度 J ≈ ${J < 0.001 ? '≈0' : J.toFixed(3)}`, 14, y, C[L.col], 12.5, 'left', 'middle', 600); });
+    if (n > 1) { const xa = x0, xb = x0 + a * sc; g.strokeStyle = C.muted; g.lineWidth = 1; g.beginPath(); g.moveTo(xa, yc + 40); g.lineTo(xb, yc + 40); g.stroke(); txt(g, `a = ${a.toFixed(2)}`, (xa + xb) / 2, yc + 52, C.muted, 11.5); }
+    if (P.N > 9) txt(g, `(画面只画出 9 个原子,计算用 N = ${P.N})`, W - 12, H - 12, C.muted, 11, 'right', 'bottom');
+  },
+  drawB(o) {
+    const g = o.g, ax = axes(g, o.w, o.h, { x0: 3.2, x1: 0.9, y0: -7.2, y1: 2.2, xl: '原子间距 a →(越往右越近)', yl: '能量' });
+    LV.forEach(L => {
+      for (let j = 0; j < P.N; j++) { const c = Math.cos(TAU * j / P.N); curve(g, a => L.e - 2 * Jlev(L, a) * c, 3.2, 0.9, ax.X, ax.Y, C[L.col], P.N > 8 ? 1 : 1.6, [], 120); }
+      txt(g, L.n, ax.X(3.15), ax.Y(L.e) - 9, C[L.col], 11.5, 'left', 'bottom', 600);
+    });
+    g.strokeStyle = C.accent; g.setLineDash([4, 3]); g.lineWidth = 1.5; g.beginPath(); g.moveTo(ax.X(P.a), ax.T); g.lineTo(ax.X(P.a), ax.T + ax.ph); g.stroke(); g.setLineDash([]);
+    const w2 = 4 * Jlev(LV[2], P.a), w1 = 4 * Jlev(LV[1], P.a);
+    if (LV[1].e + 2 * Jlev(LV[1], P.a) > LV[2].e - 2 * Jlev(LV[2], P.a)) pill(g, '2s 带与 2p 带交叠了', ax.X(P.a), ax.Y(-2.3), C.gap, P.a < 1.5 ? 'right' : 'left');
+    pill(g, `当前 2p 带宽 ≈ ${w2.toFixed(2)},2s 带宽 ≈ ${w1.toFixed(2)}`, ax.L + ax.pw - 4, ax.T + ax.ph - 12, C.ink, 'right', 11);
+  }
+});
+// ---------- ② 周期场与交叠积分 ----------
+STEPS.push({
+  tab: ['② 周期场与交叠积分', 'J 是什么'],
+  aT: '图 4-23:周期场 U(x)、减掉“自己那个原子”后的 U − V,以及两个相邻轨道', aS: '阴影 = 交叠积分 J₁ 的被积函数;它的面积(取负号)就是 J₁',
+  bT: '交叠积分随原子间距的变化', bS: '数值积分实时算出;J₁ 决定能带宽度',
+  ctl: [['a', '原子间距 a', 0.9, 2.6, 0.01, v => v.toFixed(2)], ['xi', '轨道大小 ξ(越大越“松”)', 0.15, 0.7, 0.01, v => v.toFixed(2)]],
+  lesson: () => `<h3>② 微扰从哪里来:周期场减去本原子的场</h3>
+<p>晶体里的势场 U(x) 是所有原子势之和(${T('周期场')})。站在原点那个原子看,它“自己”的势 V(x) 已经算进原子能级 ε 里了,剩下的 <b>U − V</b> 就是其它原子带来的${T('微扰')}——黄昆特别指出:这个差仍然是负的(吸引)。</p>
+<div class="chain"><div>把 ψ = Σ aₘφ(x − Rₘ) 代入薛定谔方程,左乘 φ*(x − Rₙ) 积分</div><div class="q">−Σₘ aₘ J(Rₙ − Rₘ) = (E − εᵢ) aₙ<small>(4-55)</small></div><div>积分只与两原子的相对位置有关,于是定义${T('交叠积分')}</div><div class="q">J(R) = −∫ φ*(ξ − R)[U(ξ) − V(ξ)] φ(ξ) dξ<small>(4-54)</small></div><div>R = 0 的叫 J₀(自己与自己);近邻的叫 J₁。s 轨道两两同号,U − V 为负,所以 J₁ &gt; 0。</div></div>
+<div class="try"><b>试一试:</b>增大 a 或减小 ξ,两个轨道几乎不重叠,J₁ 迅速趋于 0——原子变“孤立”。再看右图 J₁ 随 a 指数衰减。</div>`,
+  drawA(o) {
+    const g = o.g, a = P.a, ax = axes(g, o.w, o.h, { x0: -1.8 * a, x1: 2.8 * a, y0: -3.2, y1: 3.4, xl: 'x', yl: '', L: 30, xt: [-a, 0, a, 2 * a].map((v, i) => [v, ['−a', '0', 'a', '2a'][i]]) });
+    const U = x => Utot(x, a), dU = x => Utot(x, a) - Vat(x);
+    for (let m = -2; m <= 3; m++) curve(g, x => Vat(x - m * a), -1.8 * a, 2.8 * a, ax.X, ax.Y, C.muted, 1, [3, 3], 400);
+    curve(g, U, -1.8 * a, 2.8 * a, ax.X, ax.Y, C.ink, 1.8, [], 600);
+    g.fillStyle = C.neg; g.globalAlpha = .16; g.beginPath(); g.moveTo(ax.X(-1.8 * a), ax.Y(0)); for (let i = 0; i <= 600; i++) { const x = -1.8 * a + 4.6 * a * i / 600; g.lineTo(ax.X(x), ax.Y(dU(x))); } g.lineTo(ax.X(2.8 * a), ax.Y(0)); g.closePath(); g.fill(); g.globalAlpha = 1;
+    curve(g, dU, -1.8 * a, 2.8 * a, ax.X, ax.Y, C.neg, 2, [], 600);
+    const sp = 1.3 / Math.sqrt(1 / P.xi);
+    curve(g, x => phi(x) * sp, -1.8 * a, 2.8 * a, ax.X, ax.Y, C.c1, 2.2, [], 600);
+    curve(g, x => phi(x - a) * sp, -1.8 * a, 2.8 * a, ax.X, ax.Y, C.c2, 2.2, [], 600);
+    // 被积函数
+    const ig = x => phi(x - a) * dU(x) * phi(x), mx = (() => { let m = 1e-9; for (let i = 0; i <= 400; i++) { const x = -a + 3 * a * i / 400; m = Math.max(m, Math.abs(ig(x))); } return m; })(), isc = 1.6 / mx;
+    g.fillStyle = C.c3; g.globalAlpha = .28; g.beginPath(); g.moveTo(ax.X(-1.8 * a), ax.Y(0)); for (let i = 0; i <= 600; i++) { const x = -1.8 * a + 4.6 * a * i / 600; g.lineTo(ax.X(x), ax.Y(ig(x) * isc)); } g.lineTo(ax.X(2.8 * a), ax.Y(0)); g.closePath(); g.fill(); g.globalAlpha = 1;
+    pill(g, 'U(x) 周期场', ax.X(2.3 * a), ax.Y(-2.4), C.ink, 'center', 11);
+    pill(g, 'U − V(x):去掉原点原子后仍为负', ax.X(0), ax.Y(-2.95), C.neg, 'center', 11);
+    pill(g, 'φ(x)', ax.X(-0.35 * a), ax.Y(phi(0) * sp * 0.75), C.c1, 'center', 11);
+    pill(g, 'φ(x − a)', ax.X(1.35 * a), ax.Y(phi(0) * sp * 0.75), C.c2, 'center', 11);
+    pill(g, '被积函数 φ(x−a)(U−V)φ(x)(已放大)', ax.X(0.5 * a), ax.Y(-1.75), C.c3, 'center', 11);
+  },
+  drawB(o) {
+    const g = o.g, J = getJ();
+    if (!this.cache || this.cache.xi !== P.xi) { const pts = []; for (let a = 0.9; a <= 2.6001; a += 0.05) pts.push([a, Jcalc(a, P.xi)]); this.cache = { xi: P.xi, pts }; }
+    const pts = this.cache.pts, ym = Math.max(...pts.map(p => Math.max(p[1].J1, p[1].S1))) * 1.1;
+    const ax = axes(g, o.w, o.h, { x0: 0.9, x1: 2.6, y0: Math.min(0, ...pts.map(p => p[1].J2)) , y1: ym, xl: '原子间距 a', yl: '积分值' });
+    const line = (key, col, dash) => { g.strokeStyle = col; g.lineWidth = 2; g.setLineDash(dash); g.beginPath(); pts.forEach(([a, j], i) => i ? g.lineTo(ax.X(a), ax.Y(j[key])) : g.moveTo(ax.X(a), ax.Y(j[key]))); g.stroke(); g.setLineDash([]); };
+    line('J1', C.c3, []); line('J2', C.c1, []); line('S1', C.muted, [5, 4]);
+    g.fillStyle = C.c3; g.beginPath(); g.arc(ax.X(P.a), ax.Y(J.J1), 5.5, 0, TAU); g.fill();
+    pill(g, 'J₁(近邻)', ax.X(1.05), ax.Y(pts[1][1].J1), C.c3, 'left', 11);
+    pill(g, 'J₂(次近邻)', ax.X(1.3), ax.Y(pts[8][1].J2) - 14, C.c1, 'left', 11);
+    pill(g, '重叠 ∫φ(x−a)φ(x)dx(假设为 0)', ax.X(1.55), ax.Y(pts[13][1].S1) - 16, C.muted, 'left', 11);
+    $('read').hidden = false; $('read').textContent = `J₀ = ${J.J0.toFixed(4)}  J₁ = ${J.J1.toFixed(4)}  J₂ = ${J.J2.toFixed(5)}  重叠 S₁ = ${J.S1.toFixed(4)}\n(能量单位与 V₀ 相同;一维近邻紧束缚的带宽 ≈ 4J₁ = ${(4 * J.J1).toFixed(4)})`;
+  }
+});
+// ---------- ③ 系数 aₘ = Ce^{ikRₘ} ----------
+STEPS.push({
+  tab: ['③ 为什么 aₘ = Ce^{ikRₘ}', '推理的关键一步'],
+  aT: '布洛赫和:每个原子放同一个轨道,系数只差一个相位', aS: '箭头 = 系数 aₘ 的相位(相位钟);轨道颜色红正蓝负 = 系数实部;紫线 = ψ_k(x) 的实部',
+  bT: '能量是怎样算出来的:把邻居的贡献“相位相加”', bS: '每个箭头是一项 J(Rₛ)e^{−ik·Rₛ},它们的和决定 E(k)',
+  ctl: [['k', '波矢 k(以 π/a 为单位)', -1, 1, 0.005, v => v.toFixed(3) + ' π/a'], ['J2', '次近邻 J₂(相对 J₁)', -0.3, 0.3, 0.01, v => v.toFixed(2)]],
+  lesson: () => `<h3>③ 推理的关键:平移对称决定了系数</h3>
+<div class="chain"><div>方程组 (4-55) 有 N 个未知数 a₁…a_N,看起来很难解。但注意:系数只和 <b>Rₙ − Rₘ</b> 有关——每个原子“地位相同”。</div><div>既然所有原子等价,各原子上的系数大小必须相同,最多只能差一个相位。试探</div><div class="q">aₘ = C e^{ik·Rₘ}<small>(4-56)</small></div><div>代入 (4-55),Rₙ 全部消掉,所有 N 个方程变成同一个条件:</div><div class="q">E(k) = εᵢ − Σₛ J(Rₛ) e^{−ik·Rₛ}<small>(4-58)</small></div><div>于是得到${T('布洛赫和')} ψ_k = (1/√N)Σ e^{ik·Rₘ}φ(r − Rₘ)(4-57),它正是一个${T('布洛赫函数')}。</div></div>
+<ul><li>k = 0:所有轨道同号叠加(Γ 点),电子云在原子间相连,能量最低 ε − J₀ − 2J₁。</li><li>k = π/a:相邻轨道正负交替,原子之间出现节点,能量最高 ε − J₀ + 2J₁。</li><li>一维近邻:两项 J₁e^{−ika} + J₁e^{ika} = 2J₁cos ka,所以 E = ε − J₀ − 2J₁cos ka。</li></ul>
+<div class="try"><b>试一试:</b>拖动 k,看上图箭头逐个转动、右图两个箭头相加的结果从“同向”变成“反向”。</div>`,
+  drawA(o) {
+    const g = o.g, W = o.w, H = o.h, n = W < 600 ? 7 : 11, sx = (W - 60) / (n - 1), x0 = 30, yc = H * 0.58, amp = H * 0.22, k = P.k, xi = 0.32;
+    const ph = -P.t * 1.2 * (E1d(k) - E1d(-1) + 0.5);
+    const re = x => { let s = 0; for (let m = -2; m < n + 2; m++) s += Math.cos(PI * k * m + ph) * phi(x - m, xi); return s; };
+    g.strokeStyle = C.tick; g.setLineDash([3, 4]); g.beginPath(); g.moveTo(10, yc); g.lineTo(W - 10, yc); g.stroke(); g.setLineDash([]);
+    const sc = amp / (1 / Math.sqrt(xi) * 1.15);
+    for (let m = 0; m < n; m++) { const c = Math.cos(PI * k * m + ph), cx = x0 + m * sx; g.fillStyle = c >= 0 ? C.pos : C.neg; g.globalAlpha = .22; g.beginPath(); for (let i = 0; i <= 60; i++) { const x = -1.2 + 2.4 * i / 60, y = yc - c * phi(x, xi) * sc; i ? g.lineTo(cx + x * sx, y) : g.moveTo(cx + x * sx, y); } g.lineTo(cx + 1.2 * sx, yc); g.lineTo(cx - 1.2 * sx, yc); g.closePath(); g.fill(); g.globalAlpha = 1; }
+    g.strokeStyle = C.wave; g.lineWidth = 2.4; g.beginPath(); for (let i = 0; i <= 700; i++) { const x = -0.3 + (n - 0.4) * i / 700, y = yc - re(x) * sc; i ? g.lineTo(x0 + x * sx, y) : g.moveTo(x0 + x * sx, y); } g.stroke();
+    for (let m = 0; m < n; m++) { const cx = x0 + m * sx, ang = PI * k * m + ph, r = Math.min(18, sx * 0.3); g.fillStyle = C.atom; g.beginPath(); g.arc(cx, yc, 4.5, 0, TAU); g.fill();
+      g.strokeStyle = C.line; g.lineWidth = 1; g.beginPath(); g.arc(cx, 34, r, 0, TAU); g.stroke(); arrow(g, cx, 34, cx + Math.cos(ang) * r, 34 - Math.sin(ang) * r, C.accent, 2); }
+    txt(g, '系数 aₘ 的相位', 8, 10, C.muted, 11, 'left', 'top');
+    txt(g, `相邻原子相位差 ka = ${k.toFixed(2)}π`, W - 10, 10, C.accent, 12, 'right', 'top', 600);
+  },
+  drawB(o) {
+    const g = o.g, W = o.w, H = o.h, k = P.k, cx = W * 0.36, cy = H * 0.5, s = Math.min(W, H) * 0.17;
+    g.strokeStyle = C.grid; g.lineWidth = 1; g.beginPath(); g.moveTo(cx - 2.6 * s, cy); g.lineTo(cx + 2.6 * s, cy); g.moveTo(cx, cy - 2.2 * s); g.lineTo(cx, cy + 2.2 * s); g.stroke();
+    txt(g, '实部', cx + 2.6 * s, cy - 8, C.muted, 11, 'right'); txt(g, '虚部', cx + 6, cy - 2.2 * s, C.muted, 11, 'left', 'top');
+    const terms = [[1, P.J1, C.c3, 'J₁e^{−ika}'], [-1, P.J1, C.c3, 'J₁e^{+ika}'], [2, P.J2, C.c1, 'J₂e^{−2ika}'], [-2, P.J2, C.c1, 'J₂e^{+2ika}']];
+    let x = cx, y = cy;
+    terms.forEach(([R, J, col, lab]) => { if (Math.abs(J) < 1e-6) return; const ang = -PI * k * R, nx = x + J * Math.cos(ang) * s, ny = y - J * Math.sin(ang) * s; arrow(g, x, y, nx, ny, col, 2.2); x = nx; y = ny; });
+    arrow(g, cx, cy, x, y, C.accent, 3.4);
+    const sum = 2 * P.J1 * Math.cos(PI * k) + 2 * P.J2 * Math.cos(TAU * k);
+    txt(g, `Σ J(Rₛ)e^{−ik·Rₛ} = ${sum.toFixed(3)}(虚部总是抵消为 0)`, 10, 12, C.accent, 12.5, 'left', 'top', 600);
+    // 右侧小能带
+    const bx = W * 0.72, bw = W * 0.24, by0 = H * 0.15, bh = H * 0.7, emin = -2 - 2 * Math.abs(P.J2) - .2, emax = 2 + 2 * Math.abs(P.J2) + .2;
+    const X = kk => bx + (kk + 1) / 2 * bw, Y = e => by0 + bh - (e - emin) / (emax - emin) * bh;
+    g.strokeStyle = C.tick; g.lineWidth = 1; g.strokeRect(bx, by0, bw, bh);
+    curve(g, kk => -2 * P.J1 * Math.cos(PI * kk) - 2 * P.J2 * Math.cos(TAU * kk), -1, 1, X, Y, C.wave, 2.2);
+    g.fillStyle = C.accent; g.beginPath(); g.arc(X(k), Y(-sum), 5, 0, TAU); g.fill();
+    txt(g, 'E − ε + J₀ = −Σ', bx + bw / 2, by0 - 6, C.muted, 11, 'center', 'bottom'); txt(g, '−π/a', bx, by0 + bh + 4, C.muted, 10.5, 'center', 'top'); txt(g, 'π/a', bx + bw, by0 + bh + 4, C.muted, 10.5, 'center', 'top');
+    $('read').hidden = false; $('read').textContent = `E(k) − (ε − J₀) = −[J₁e^{−ika} + J₁e^{ika} + J₂e^{−2ika} + J₂e^{2ika}] = −2J₁cos ka − 2J₂cos 2ka = ${(-sum).toFixed(3)}(J₁ = 1)`;
+  }
+});
+// ---------- ④ E(k) 与准连续能级 ----------
+STEPS.push({
+  tab: ['④ 一维能带 E(k)', 'N 个准连续能级'],
+  aT: '一维近邻紧束缚能带 E(k) = ε − J₀ − 2J₁cos ka − 2J₂cos 2ka', aS: '点:N 个原子(周期性边界条件)允许的 k;点击曲线可选 k',
+  bT: '把 N 个能级按能量排开:一条能带', bS: '能级在带底、带顶最密',
+  ctl: [['Nk', '原子数 N', 4, 40, 1, v => v], ['J1', '近邻交叠 J₁', 0.2, 1.5, 0.01, v => v.toFixed(2)], ['J2', '次近邻 J₂', -0.3, 0.3, 0.01, v => v.toFixed(2)], ['k', '选中的 k', -1, 1, 0.005, v => v.toFixed(3) + ' π/a']],
+  lesson: () => `<h3>④ 一条能带:N 个准连续的能级</h3>
+<div class="chain"><div>k 必须满足周期性边界条件:k = 2πl/(Na),在简约布里渊区内正好 N 个(上页“布里渊区”的第 ⑥ 步)。</div><div>每个 k 给出一个能量 E(k),N 个 k ⇒ N 个能级——孤立原子的 N 重简并能级“展开”成一条${T('能带')}。N ≈ 10²³ 时间隔小得看不出,称为${T('准连续')}。</div><div class="q">带宽 = E(π/a) − E(0) = 4J₁(只考虑近邻)</div></div>
+<ul><li>J₁ 越大(轨道交叠越大),${T('带宽')}越大——能带宽度由交叠积分决定(图 4-25)。</li><li>带底、带顶附近 E(k) 很平,能级挤在一起;带中间 E(k) 陡,能级稀。这正是 §4-7“能态密度”的雏形。</li><li>加上次近邻 J₂ 后,能带形状变得不对称,但带的“个数”不变。</li></ul>
+<div class="try"><b>试一试:</b>把 N 从 4 拉到 40,看右边的能级越来越密;改 J₁,看带宽按 4J₁ 变化。</div>`,
+  drawA(o) {
+    const g = o.g, em = 2 * P.J1 + 2 * Math.abs(P.J2) + 0.4;
+    const ax = axes(g, o.w, o.h, { x0: -1, x1: 1, y0: -em, y1: em, xl: 'k', yl: 'E − (ε − J₀)', xt: [[-1, '−π/a'], [-0.5, '−π/2a'], [0, '0'], [0.5, 'π/2a'], [1, 'π/a']] });
+    this.ax = ax;
+    const f = kk => -2 * P.J1 * Math.cos(PI * kk) - 2 * P.J2 * Math.cos(TAU * kk);
+    curve(g, f, -1, 1, ax.X, ax.Y, C.wave, 2.4);
+    for (let l = -Math.floor(P.Nk / 2) + 1; l <= Math.floor(P.Nk / 2); l++) { const kk = 2 * l / P.Nk; g.fillStyle = C.c2; g.beginPath(); g.arc(ax.X(kk), ax.Y(f(kk)), 4, 0, TAU); g.fill(); }
+    let lo = Infinity, hi = -Infinity; for (let i = 0; i <= 400; i++) { const v = f(-1 + 2 * i / 400); lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    g.strokeStyle = C.gap; g.lineWidth = 1.5; const xb = ax.X(1) - 14; g.beginPath(); g.moveTo(xb, ax.Y(lo)); g.lineTo(xb, ax.Y(hi)); g.stroke();
+    pill(g, `带宽 ${(hi - lo).toFixed(2)}${Math.abs(P.J2) < 1e-6 ? ' = 4J₁' : ''}`, xb - 6, ax.Y((lo + hi) / 2), C.gap, 'right', 11.5);
+    g.fillStyle = C.accent; g.strokeStyle = C.canvas; g.lineWidth = 2; g.beginPath(); g.arc(ax.X(P.k), ax.Y(f(P.k)), 7, 0, TAU); g.fill(); g.stroke();
+  },
+  drawB(o) {
+    const g = o.g, W = o.w, H = o.h, f = kk => -2 * P.J1 * Math.cos(PI * kk) - 2 * P.J2 * Math.cos(TAU * kk), em = 2 * P.J1 + 2 * Math.abs(P.J2) + 0.4;
+    const Y = e => H * 0.08 + (1 - (e + em) / (2 * em)) * H * 0.84;
+    txt(g, '孤立原子', W * 0.18, H * 0.04, C.muted, 11.5, 'center', 'top'); txt(g, `晶体(N = ${P.Nk})`, W * 0.62, H * 0.04, C.muted, 11.5, 'center', 'top');
+    g.strokeStyle = C.ink; g.lineWidth = 3; g.beginPath(); g.moveTo(W * 0.08, Y(0)); g.lineTo(W * 0.28, Y(0)); g.stroke();
+    txt(g, `ε(${P.Nk} 重简并)`, W * 0.18, Y(0) + 8, C.ink, 11, 'center', 'top');
+    for (let l = -Math.floor(P.Nk / 2) + 1; l <= Math.floor(P.Nk / 2); l++) { const e = f(2 * l / P.Nk); g.strokeStyle = C.c2; g.lineWidth = 1.6; g.beginPath(); g.moveTo(W * 0.45, Y(e)); g.lineTo(W * 0.8, Y(e)); g.stroke();
+      g.strokeStyle = C.grid; g.beginPath(); g.moveTo(W * 0.28, Y(0)); g.lineTo(W * 0.45, Y(e)); g.stroke(); }
+    g.strokeStyle = C.accent; g.lineWidth = 3; const e = f(P.k); g.beginPath(); g.moveTo(W * 0.43, Y(e)); g.lineTo(W * 0.82, Y(e)); g.stroke();
+    txt(g, '← 选中的 k', W * 0.84, Y(e), C.accent, 11, 'left');
+  },
+  click(px, py) { if (!this.ax) return; const k = (px - this.ax.L) / this.ax.pw * 2 - 1; P.k = Math.max(-1, Math.min(1, k)); syncCtl(); }
+});
+// ---------- ⑤ 简单立方 s 带 ----------
+const PATH = [['Γ', [0, 0, 0]], ['X', [1, 0, 0]], ['M', [1, 1, 0]], ['Γ', [0, 0, 0]], ['R', [1, 1, 1]], ['X', [1, 0, 0]]];
+const segLen = []; let pathL = 0; for (let i = 0; i < PATH.length - 1; i++) { const a = PATH[i][1], b = PATH[i + 1][1], l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); segLen.push(l); pathL += l; }
+function pathPt(s) { let d = s * pathL; for (let i = 0; i < segLen.length; i++) { if (d <= segLen[i] || i === segLen.length - 1) { const f = Math.min(1, d / segLen[i]), a = PATH[i][1], b = PATH[i + 1][1]; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; } d -= segLen[i]; } return [0, 0, 0]; }
+STEPS.push({
+  tab: ['⑤ 简单立方 s 带', '例 1 · Γ X M R'],
+  aT: '简单立方的布里渊区(图 4-24)与 k 点沿高对称路径移动', aS: '红点:当前 k;紫线:Γ→X→M→Γ→R→X 路径',
+  bT: 's 带沿高对称路径的 E(k)(式 4-62)', bS: '能量以 J₁ 为单位,零点取 ε_s − J₀',
+  ctl: [['J1', '近邻交叠 J₁', 0.2, 1.5, 0.01, v => v.toFixed(2)], ['pathS', '沿路径位置', 0, 1, 0.001, v => (v * 100).toFixed(0) + '%']],
+  btn: [['播放 / 暂停沿路径移动', () => { P.playing = !P.playing; }]],
+  lesson: () => `<h3>⑤ 例 1:简单立方晶格的 s 带</h3>
+<div class="chain"><div>${T('s轨道')}球对称,6 个${T('近邻', '近邻')} (±a,0,0)、(0,±a,0)、(0,0,±a) 的交叠积分都相同,记为 J₁(4-61)。</div><div>代入 E(k) = ε − J₀ − Σ J(Rₛ)e^{−ik·Rₛ},每对 ±a 合成一个 2cos:</div><div class="q">E(k) = ε_s − J₀ − 2J₁(cos k_x a + cos k_y a + cos k_z a)<small>(4-62)</small></div><div>代入高对称点:</div><div class="q">${T('Γ点', 'Γ')}:ε_s − J₀ − 6J₁(带底)  ${T('X点', 'X')}:ε_s − J₀ − 2J₁  ${T('R点', 'R')}:ε_s − J₀ + 6J₁(带顶)</div><div>⇒ 带宽 = 12J₁。三维有 6 个近邻,所以比一维(4J₁)宽。</div></div>
+<div class="try"><b>试一试:</b>点“播放”,看红点在布里渊区里走一圈时右边的能量怎样变化;注意 Γ 最低、R 最高。</div>`,
+  drawA(o) {
+    const g = o.g, W = o.w, H = o.h, s = Math.min(W * 0.16, H * 0.3), cx = W * 0.4, cy = H * 0.55;
+    const pr = ([x, y, z]) => [cx + x * s + y * s * 0.45, cy - z * s - y * s * 0.32];
+    const V = []; for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) V.push([x, y, z]);
+    g.strokeStyle = C.tick; g.lineWidth = 1.2;
+    for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) { const d = V[i].reduce((s2, v, q) => s2 + (v !== V[j][q] ? 1 : 0), 0); if (d === 1) { const a = pr(V[i]), b = pr(V[j]); g.setLineDash(V[i][1] < 0 && V[j][1] < 0 ? [] : [4, 4]); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); } }
+    g.setLineDash([]);
+    // 坐标轴
+    const O = pr([0, 0, 0]);
+    for (const [v, l] of [[[1.5, 0, 0], 'k_x'], [[0, 1.6, 0], 'k_y'], [[0, 0, 1.5], 'k_z']]) { const e = pr(v); arrow(g, O[0], O[1], e[0], e[1], C.muted, 1.2); txt(g, l, e[0] + 6, e[1], C.muted, 12, 'left'); }
+    // 路径
+    g.strokeStyle = C.accent; g.lineWidth = 2.4; g.beginPath(); PATH.forEach(([, p], i) => { const q = pr(p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.stroke();
+    const seen = {}; PATH.forEach(([n, p]) => { if (seen[n]) return; seen[n] = 1; const q = pr(p); g.fillStyle = C.accent; g.beginPath(); g.arc(q[0], q[1], 4.5, 0, TAU); g.fill(); txt(g, n, q[0] + 8, q[1] - 8, C.accent, 14, 'left', 'middle', 700); });
+    const k = pathPt(P.pathS), q = pr(k); g.fillStyle = C.gap; g.strokeStyle = C.canvas; g.lineWidth = 2; g.beginPath(); g.arc(q[0], q[1], 7, 0, TAU); g.fill(); g.stroke();
+    const tx = W * 0.72; txt(g, `k = (${k.map(v => v.toFixed(2)).join(', ')}) π/a`, tx, H * 0.3, C.ink, 13, 'left', 'middle', 600);
+    txt(g, `E − (ε_s − J₀) = ${(-2 * P.J1 * (Math.cos(PI * k[0]) + Math.cos(PI * k[1]) + Math.cos(PI * k[2]))).toFixed(3)}`, tx, H * 0.3 + 22, C.gap, 13, 'left', 'middle', 600);
+    txt(g, '立方体边长 2π/a,中心是 Γ', tx, H * 0.3 + 46, C.muted, 12, 'left');
+  },
+  drawB(o) {
+    const g = o.g, e = s => { const k = pathPt(s); return -2 * P.J1 * (Math.cos(PI * k[0]) + Math.cos(PI * k[1]) + Math.cos(PI * k[2])); };
+    let acc = 0; const xt = [[0, 'Γ']]; segLen.forEach((l, i) => { acc += l; xt.push([acc / pathL, PATH[i + 1][0]]); });
+    const em = 6 * P.J1 + 0.6, ax = axes(g, o.w, o.h, { x0: 0, x1: 1, y0: -em, y1: em, xt, yl: 'E − (ε_s − J₀)' });
+    curve(g, e, 0, 1, ax.X, ax.Y, C.wave, 2.4, [], 500);
+    for (const [v, l, c] of [[-6, 'Γ:−6J₁', C.c2], [-2, 'X:−2J₁', C.c1], [6, 'R:+6J₁', C.c3]]) { g.strokeStyle = c; g.setLineDash([3, 4]); g.lineWidth = 1; g.beginPath(); g.moveTo(ax.L, ax.Y(v * P.J1)); g.lineTo(ax.L + ax.pw, ax.Y(v * P.J1)); g.stroke(); g.setLineDash([]); pill(g, l, ax.L + ax.pw - 4, ax.Y(v * P.J1), c, 'right', 11); }
+    g.fillStyle = C.gap; g.beginPath(); g.arc(ax.X(P.pathS), ax.Y(e(P.pathS)), 6, 0, TAU); g.fill();
+    pill(g, `带宽 12J₁ = ${(12 * P.J1).toFixed(2)}`, ax.L + 70, ax.T + 14, C.gap, 'left', 11.5);
+  },
+  tick(dt) { if (P.playing) { P.pathS = (P.pathS + dt * 0.06) % 1; syncCtl(true); } }
+});
+// ---------- ⑥ p 带 ----------
+function pOrb(g, cx, cy, dir, s, sign = 1) { // dir: 'x' 或 'y',画哑铃
+  for (const sg of [1, -1]) { const ox = dir === 'x' ? sg * s * 0.55 : 0, oy = dir === 'y' ? -sg * s * 0.55 : 0; g.fillStyle = sg * sign > 0 ? C.pos : C.neg; g.globalAlpha = .55; g.beginPath(); g.ellipse(cx + ox, cy + oy, dir === 'x' ? s * 0.55 : s * 0.3, dir === 'x' ? s * 0.3 : s * 0.55, 0, 0, TAU); g.fill(); g.globalAlpha = 1; txt(g, sg * sign > 0 ? '+' : '−', cx + ox, cy + oy, '#fff', 13, 'center', 'middle', 700); }
+  g.fillStyle = C.atom; g.beginPath(); g.arc(cx, cy, 3.5, 0, TAU); g.fill();
+}
+STEPS.push({
+  tab: ['⑥ p 带', '例 2 · 有方向的轨道'],
+  aT: 'p_x 轨道的交叠(图 4-26):沿 x 方向“头碰头”,沿 y 方向“肩并肩”', aS: '红 = 波函数为正的瓣,蓝 = 为负的瓣;交叠处异号 ⇒ J < 0,同号 ⇒ J > 0',
+  bT: '简单立方沿 ΓX(Δ 轴)的 s 带与 p 带(图 4-27)', bS: '三条 p 带在 Γ 点简并,沿 Δ 分成 p_x 和 (p_y,p_z) 两支',
+  ctl: [['J1p', 'p 轨道“头碰头”交叠 J₁', -1.4, -0.1, 0.01, v => v.toFixed(2)], ['J2p', 'p 轨道“肩并肩”交叠 J₂', 0, 0.8, 0.01, v => v.toFixed(2)]],
+  lesson: () => `<h3>⑥ 例 2:p 轨道有方向,交叠积分有正有负</h3>
+<div class="chain"><div>${T('p轨道')}三重简并,但可以证明在简单立方中 p_x、p_y、p_z 各自形成一条能带(4-63 ~ 4-65)。</div><div>以 p_x 为例:它是${T('宇称', '奇宇称')}的,一瓣正一瓣负。</div><div>• 沿 x 方向的近邻“头碰头”:正瓣碰到负瓣,乘积为负 ⇒ <b>J₁ &lt; 0</b></div><div>• 沿 y、z 方向的近邻“肩并肩”:正对正、负对负 ⇒ <b>J₂ &gt; 0</b></div><div class="q">E_px = ε_p − J₀ − 2J₁cos k_x a − 2J₂(cos k_y a + cos k_z a)<small>(4-63)</small></div><div>沿 ΓX(k_y = k_z = 0):因为 J₁ &lt; 0,p_x 带随 k_x 增大而<b>下降</b>;p_y、p_z 带由 J₂ &gt; 0 决定,随 k_x <b>上升</b>,且两者始终相同(二重简并)。</div></div>
+<p>图中的 Γ₁、Γ₁₅、Δ₁、Δ₅ 是对称性标记,下一节(§4-6)会讲它们的意思。</p>
+<div class="try"><b>试一试:</b>把“头碰头” J₁ 调小到接近 0,p_x 带变平;把 J₂ 调成 0,p_y、p_z 带变平。</div>`,
+  drawA(o) {
+    const g = o.g, W = o.w, H = o.h, s = Math.min(W * 0.06, H * 0.2);
+    txt(g, '沿 x 方向排列的 p_x:头碰头', W * 0.25, H * 0.1, C.ink, 13, 'center', 'middle', 600);
+    const y1 = H * 0.42, sx = s * 1.75;
+    for (let m = 0; m < 3; m++) pOrb(g, W * 0.25 + (m - 1) * sx, y1, 'x', s);
+    for (let m = 0; m < 2; m++) { const x = W * 0.25 + (m - 0.5) * sx; g.strokeStyle = C.gap; g.lineWidth = 2; g.setLineDash([3, 3]); g.beginPath(); g.arc(x, y1, s * 0.3, 0, TAU); g.stroke(); g.setLineDash([]); }
+    pill(g, `交叠处 + 与 − 相乘 ⇒ J₁ = ${P.J1p.toFixed(2)} < 0`, W * 0.25, H * 0.72, C.gap, 'center', 12);
+    txt(g, '沿 y 方向排列的 p_x:肩并肩', W * 0.72, H * 0.1, C.ink, 13, 'center', 'middle', 600);
+    const sy = s * 0.42;
+    for (let m = 0; m < 3; m++) pOrb(g, W * 0.72, H * 0.42 + (m - 1) * sy, 'x', s * 0.8);
+    for (let m = 0; m < 2; m++) { const y = H * 0.42 + (m - 0.5) * sy; g.strokeStyle = C.c2; g.lineWidth = 2; g.setLineDash([3, 3]); for (const sx2 of [-1, 1]) { g.beginPath(); g.ellipse(W * 0.72 + sx2 * s * 0.44, y, s * 0.3, s * 0.07, 0, 0, TAU); g.stroke(); } g.setLineDash([]); }
+    pill(g, `交叠处 + 对 +、− 对 − ⇒ J₂ = ${P.J2p.toFixed(2)} > 0`, W * 0.72, H * 0.82, C.c2, 'center', 12);
+  },
+  drawB(o) {
+    const g = o.g, es = kx => -2 + -2 * 0.55 * (Math.cos(PI * kx) + 2), epx = kx => 3.2 - 2 * P.J1p * Math.cos(PI * kx) - 4 * P.J2p, epy = kx => 3.2 - 2 * P.J1p - 2 * P.J2p * Math.cos(PI * kx) - 2 * P.J2p;
+    const all = []; for (let i = 0; i <= 50; i++) { const k = i / 50; all.push(es(k), epx(k), epy(k)); }
+    const ax = axes(g, o.w, o.h, { x0: 0, x1: 1, y0: Math.min(...all) - 0.6, y1: Math.max(...all) + 0.8, xt: [[0, 'Γ'], [0.5, 'Δ'], [1, 'X']], yl: 'E', L: 40 });
+    curve(g, es, 0, 1, ax.X, ax.Y, C.c2, 2.4); curve(g, epx, 0, 1, ax.X, ax.Y, C.c1, 2.4); curve(g, epy, 0, 1, ax.X, ax.Y, C.c3, 2.4);
+    pill(g, 's 带 Δ₁', ax.X(0.62), ax.Y(es(0.62)) - 14, C.c2, 'center', 11); pill(g, 'p_x 带 Δ₁', ax.X(0.7), ax.Y(epx(0.7)) + 14, C.c1, 'center', 11); pill(g, 'p_y、p_z 带 Δ₅(二重)', ax.X(0.55), ax.Y(epy(0.55)) - 14, C.c3, 'center', 11);
+    pill(g, 'Γ₁', ax.X(0) + 18, ax.Y(es(0)), C.c2, 'center', 11); pill(g, 'Γ₁₅(三重简并)', ax.X(0) + 52, ax.Y(epx(0)) - 12, C.ink, 'center', 11);
+  }
+});
+// ---------- ⑦ 能级与能带对应、杂化 ----------
+STEPS.push({
+  tab: ['⑦ 能级与能带 · 杂化', 'Si 的价带与导带'],
+  aT: 'Si:原子能级 → sp³ 杂化 → 成键 / 反键 → 价带 / 导带(图 4-30)', aS: '拖动“形成晶体的进度”,看能级一步步变成能带;小圆点是电子',
+  bT: 's 带与 p 带交叠时的混合(图 4-29)', bS: '虚线:不考虑 s–p 相互作用;实线:考虑后能带“相互排斥”,出现能隙',
+  ctl: [['siP', '形成晶体的进度', 0, 1, 0.005, v => (v * 100).toFixed(0) + '%'], ['Vsp', 's–p 相互作用强度', 0, 1.5, 0.01, v => v.toFixed(2)]],
+  btn: [['自动播放进度', () => { P.siAuto = !P.siAuto; }]],
+  lesson: () => `<h3>⑦ 能级与能带并不总是一一对应</h3>
+<ul><li><b>简单情形</b>:一个原子能级 ↔ 一条能带(ns 带、np 带…)。内层轨道交叠小,带窄;外层带宽,可能彼此交叠(图 4-28)。</li><li><b>能带交叠时</b>:不同原子态之间会混合。右图:s 带与 p_x 带沿 ΓX 本来相交(虚线),一旦有 s–p 相互作用,两条带“互相排斥”,交点处打开一个能隙,下面的带混入了 p 成分(图 4-29)。</li><li><b>复式晶格(Si)</b>:每个原胞两个原子。先在原子内部${T('杂化')}成 4 个 sp³ 轨道,再与近邻原子的 sp³ 轨道组成${T('成键态')}(能量低)和${T('反键态')}(能量高)。N 个原胞后,4 个成键态展宽成 4 条交叠的${T('价带')},4 个反键态展宽成${T('导带')},中间是${T('能隙')}。</li></ul>
+<div class="chain"><div>Si 每个原子 4 个价电子 → 每原胞 8 个电子 → 正好填满 4 条成键带(每条可容 2N 个电子)。</div><div>⇒ 价带全满、导带全空、中间有能隙 ⇒ 半导体(§4-7 会详细讲)。</div></div>
+<div class="try"><b>试一试:</b>点“自动播放进度”看能级图演变;在右图把 s–p 相互作用调到 0,能隙消失。</div>`,
+  drawA(o) {
+    const g = o.g, W = o.w, H = o.h, p = P.siP, Y = e => H * 0.12 + (1 - (e + 8) / 13) * H * 0.78;
+    const cols = [W * 0.1, W * 0.33, W * 0.56, W * 0.82], w = Math.min(W * 0.14, 130);
+    const heads = ['原子能级', 'sp³ 杂化', '成键 / 反键', '晶体能带'];
+    heads.forEach((h, i) => txt(g, h, cols[i], H * 0.05, i <= p * 3.999 ? C.ink : C.muted, 12.5, 'center', 'middle', 600));
+    const st = Math.min(3, Math.floor(p * 3.999)), f = p * 3.999 - st;
+    const lev = (x, e, c, lab, n, el) => { g.strokeStyle = c; g.lineWidth = 2.6; g.beginPath(); g.moveTo(x - w / 2, Y(e)); g.lineTo(x + w / 2, Y(e)); g.stroke(); if (lab) txt(g, lab, x + w / 2 + 6, Y(e), c, 11.5, 'left', 'middle', 600);
+      for (let i = 0; i < el; i++) { g.fillStyle = C.ink; g.beginPath(); g.arc(x - w / 2 + 12 + i * 12, Y(e) - 6, 3.2, 0, TAU); g.fill(); } };
+    // 原子
+    lev(cols[0], -6, C.c2, '3s', 1, 2); lev(cols[0], -2, C.c1, '3p ×3', 1, 2);
+    const conn = (x1, e1, x2, e2) => { g.strokeStyle = C.grid; g.lineWidth = 1.2; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x1 + w / 2, Y(e1)); g.lineTo(x2 - w / 2, Y(e2)); g.stroke(); g.setLineDash([]); };
+    if (st >= 1 || f > 0) { const a = st >= 1 ? 1 : f; g.globalAlpha = a; lev(cols[1], -3, C.c3, 'sp³ ×4', 1, 4); conn(cols[0], -6, cols[1], -3); conn(cols[0], -2, cols[1], -3); g.globalAlpha = 1; }
+    if (st >= 2 || (st === 1 && f > 0)) { const a = st >= 2 ? 1 : f; g.globalAlpha = a; lev(cols[2], -5.6, C.neg, '成键 ×4', 1, 8); lev(cols[2], -0.4, C.pos, '反键 ×4', 1, 0); conn(cols[1], -3, cols[2], -5.6); conn(cols[1], -3, cols[2], -0.4); g.globalAlpha = 1; }
+    if (st >= 3 || (st === 2 && f > 0)) { const a = st >= 3 ? Math.min(1, f + (st > 3 ? 1 : 0.2)) : f; g.globalAlpha = Math.max(a, st === 3 ? 0.4 : 0);
+      const band = (e0, e1, c, lab, filled) => { g.fillStyle = c; g.globalAlpha *= filled ? 0.55 : 0.25; g.fillRect(cols[3] - w / 2, Y(e1), w, Y(e0) - Y(e1)); g.globalAlpha = Math.max(a, 0.4); g.strokeStyle = c; g.lineWidth = 1.5; g.strokeRect(cols[3] - w / 2, Y(e1), w, Y(e0) - Y(e1)); txt(g, lab, cols[3], (Y(e0) + Y(e1)) / 2, C.ink, 12, 'center', 'middle', 700); };
+      band(-7.6, -3.6, C.neg, '价带(满)', true); band(-2.4, 1.6, C.pos, '导带(空)', false);
+      conn(cols[2], -5.6, cols[3], -5.6); conn(cols[2], -0.4, cols[3], -0.4);
+      g.strokeStyle = C.gap; g.lineWidth = 1.5; g.beginPath(); g.moveTo(cols[3] + w / 2 + 8, Y(-3.6)); g.lineTo(cols[3] + w / 2 + 8, Y(-2.4)); g.stroke(); txt(g, '能隙', cols[3] + w / 2 + 12, Y(-3), C.gap, 12, 'left', 'middle', 700);
+      g.globalAlpha = 1; }
+  },
+  drawB(o) {
+    const g = o.g, es = kx => -1.2 - 1.6 * Math.cos(PI * kx) + 1.6, ep = kx => 1.6 + 1.8 * Math.cos(PI * kx) - 1.8 + 0.3;
+    const V = kx => P.Vsp * Math.sin(PI * kx);
+    const mix = s => kx => { const a = es(kx), b = ep(kx), m = (a + b) / 2, d = Math.hypot((a - b) / 2, V(kx)); return m + s * d; };
+    const ax = axes(g, o.w, o.h, { x0: 0, x1: 1, y0: -1.8, y1: 2.6, xt: [[0, 'Γ'], [0.5, 'Δ'], [1, 'X']], yl: 'E', L: 40 });
+    curve(g, es, 0, 1, ax.X, ax.Y, C.c2, 1.5, [5, 4]); curve(g, ep, 0, 1, ax.X, ax.Y, C.c1, 1.5, [5, 4]);
+    curve(g, mix(-1), 0, 1, ax.X, ax.Y, C.neg, 2.6); curve(g, mix(1), 0, 1, ax.X, ax.Y, C.pos, 2.6);
+    pill(g, 's 带(虚)', ax.X(0.12), ax.Y(es(0.12)) + 14, C.c2, 'center', 11); pill(g, 'p_x 带(虚)', ax.X(0.12), ax.Y(ep(0.12)) - 14, C.c1, 'center', 11);
+    if (P.Vsp > 0.05) { let gmin = Infinity, kg = 0; for (let i = 0; i <= 200; i++) { const k = i / 200, d = mix(1)(k) - mix(-1)(k); if (d < gmin) { gmin = d; kg = k; } } pill(g, `排斥后最小间隔 ${gmin.toFixed(2)}`, ax.X(kg), ax.Y(mix(1)(kg)) - 16, C.gap, 'center', 11); }
+  },
+  tick(dt) { if (P.siAuto) { P.siP += dt * 0.15; if (P.siP > 1) { P.siP = 1; P.siAuto = false; } syncCtl(true); } }
+});
+// ---------- ⑧ 瓦尼尔函数 ----------
+STEPS.push({
+  tab: ['⑧ 瓦尼尔函数', '局域与扩展'],
+  aT: '把同一能带中不同 k 的布洛赫函数“反相位”叠加:得到局域的瓦尼尔函数', aS: '紫线:已叠加的项数为“叠加项数”时的结果;灰线:原子轨道 φ(x − R₀)',
+  bT: '几个布洛赫函数(实部):每一个都铺满整条链', bS: '它们单独看都是扩展的,但叠加起来能在一个格点上“聚焦”',
+  ctl: [['wanP', '叠加项数(占 N 的比例)', 0.05, 1, 0.01, v => Math.max(1, Math.round(v * P.wn)) + ' / ' + P.wn]],
+  btn: [['从 1 项开始逐项叠加', () => { P.wanP = 0.05; P.wanAuto = true; }]],
+  lesson: () => `<h3>⑧ ${T('瓦尼尔函数')}:同一批状态的“局域”写法</h3>
+<div class="chain"><div>布洛赫和 ψ_k = (1/√N)Σₙ e^{ik·Rₙ}φ(r − Rₙ) 是把<b>各原子的轨道</b>按相位加起来——扩展在整个晶体中。</div><div>反过来,把<b>各 k 的布洛赫函数</b>按相位 e^{−ik·R₀} 加起来:</div><div class="q">W(r − R₀) = (1/√N) Σ_k e^{−ik·R₀} ψ_k(r)<small>(4-66)</small></div><div>不同 k 的波在 R₀ 处同相相加,在别处相互抵消 ⇒ 得到一个局域在 R₀ 附近的函数。</div><div>在紧束缚近似下(忽略轨道之间的交叠),瓦尼尔函数就是原子轨道本身。</div></div>
+<ul><li>布洛赫函数(按 k 标记,扩展)和瓦尼尔函数(按格点标记,局域)是同一能带的两组完全等价的基函数,彼此正交、可以互相表示。</li><li>研究电子在空间中“局域”的问题(如杂质、激子)时,瓦尼尔函数更方便。</li></ul>
+<div class="try"><b>试一试:</b>点“从 1 项开始逐项叠加”,看结果怎样从一条铺满全链的波,慢慢收缩成一个原子上的“小包”。</div>`,
+  drawA(o) {
+    const g = o.g, W = o.w, H = o.h, N = P.wn, nk = Math.max(1, Math.round(P.wanP * N)), xi = 0.3, n0 = 6;
+    const X = x => W / 2 + x * (W - 40) / (2 * n0), yc = H * 0.62, sc = H * 0.5;
+    const ks = []; for (let l = 0; l < N; l++) { let kk = 2 * l / N; if (kk > 1) kk -= 2; ks.push(kk); } ks.sort((a, b) => Math.abs(a) - Math.abs(b));
+    const W_ = x => { let s = 0; for (let j = 0; j < nk; j++) { const k = ks[j]; for (let m = -n0 - 1; m <= n0 + 1; m++) s += Math.cos(PI * k * m) * phi(x - m, xi); } return s / N; };
+    g.strokeStyle = C.tick; g.setLineDash([3, 4]); g.beginPath(); g.moveTo(10, yc); g.lineTo(W - 10, yc); g.stroke(); g.setLineDash([]);
+    const norm = sc / (1 / Math.sqrt(xi)) * 0.9;
+    curve(g, x => phi(x, xi), -n0, n0, X, y => yc - y * norm, C.muted, 1.4, [5, 4], 800);
+    curve(g, W_, -n0, n0, X, y => yc - y * norm, C.wave, 2.6, [], 900);
+    for (let m = -n0; m <= n0; m++) { g.fillStyle = C.atom; g.beginPath(); g.arc(X(m), yc, 3.5, 0, TAU); g.fill(); }
+    txt(g, `已叠加 ${nk} 个 k(共 N = ${N} 个)`, 12, 12, C.accent, 13, 'left', 'top', 600);
+    txt(g, 'R₀', X(0), yc + 10, C.ink, 12, 'center', 'top', 700);
+  },
+  drawB(o) {
+    const g = o.g, W = o.w, H = o.h, xi = 0.3, n0 = 5, X = x => 20 + (x + n0) / (2 * n0) * (W - 40), list = [0, 0.33, 0.67, 1];
+    list.forEach((k, i) => { const yc = H * (0.14 + i * 0.235), sc = H * 0.06; g.strokeStyle = C.grid; g.beginPath(); g.moveTo(10, yc); g.lineTo(W - 10, yc); g.stroke();
+      curve(g, x => { let s = 0; for (let m = -n0 - 1; m <= n0 + 1; m++) s += Math.cos(PI * k * m) * phi(x - m, xi); return s; }, -n0, n0, X, y => yc - y * sc, [C.c2, C.c1, C.c3, C.neg][i], 2, [], 600);
+      txt(g, `k = ${k === 0 ? '0' : k === 1 ? 'π/a' : k.toFixed(2) + 'π/a'}`, W - 12, yc - H * 0.08, [C.c2, C.c1, C.c3, C.neg][i], 11.5, 'right', 'top', 600); });
+  },
+  tick(dt) { if (P.wanAuto) { P.wanP += dt * 0.12; if (P.wanP >= 1) { P.wanP = 1; P.wanAuto = false; } syncCtl(true); } }
+});
+
+/* ================= 框架 ================= */
+let cur = 0;
+$('tabs').innerHTML = STEPS.map((s, i) => `<button class="tab" data-s="${i}" aria-pressed="${i === 0}">${s.tab[0]}<small>${s.tab[1]}</small></button>`).join('');
+$('tabs').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) setStep(+b.dataset.s); });
+function setStep(i) {
+  cur = i; const s = STEPS[i];
+  document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.s === i)));
+  $('aTitle').textContent = s.aT; $('aSub').textContent = s.aS; $('bTitle').textContent = s.bT; $('bSub').textContent = s.bS;
+  $('lesson').innerHTML = s.lesson();
+  $('ctl').innerHTML = (s.ctl || []).map(([k, l, mn, mx, st]) => `<div class="field"><label for="c_${k}">${l}</label><output id="o_${k}"></output><input id="c_${k}" data-k="${k}" type="range" min="${mn}" max="${mx}" step="${st}"></div>`).join('');
+  $('btns').innerHTML = (s.btn || []).map(([l], j) => `<button class="btn" data-b="${j}">${l}</button>`).join('');
+  $('read').hidden = true;
+  if (i === 3) { if (P.J1 < 0.2) P.J1 = 1; } if (i === 2) { P.J1 = 1; } if (i === 4) { P.playing = true; }
+  syncCtl();
+}
+$('ctl').addEventListener('input', e => { const k = e.target.dataset.k; if (!k) return; P[k] = +e.target.value; if (k === 'a' || k === 'xi') getJ(); P.wanAuto = false; P.siAuto = false; if (k === 'pathS') P.playing = false; syncCtl(); });
+$('btns').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (!b) return; STEPS[cur].btn[+b.dataset.b][1](); });
+function syncCtl(quiet) { (STEPS[cur].ctl || []).forEach(([k, , , , , f]) => { const el = $('c_' + k); if (!el) return; if (!quiet || document.activeElement !== el) el.value = P[k]; $('o_' + k).textContent = f(P[k]); }); }
+$('cvA').addEventListener('click', e => { const s = STEPS[cur]; if (!s.click) return; const r = e.currentTarget.getBoundingClientRect(); s.click.call(s, e.clientX - r.left, e.clientY - r.top); });
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now; P.t += dt;
+  const s = STEPS[cur]; if (s.tick) s.tick.call(s, dt);
+  if (cvs.cvA.w) s.drawA.call(s, begin('cvA')); if (cvs.cvB.w) s.drawB.call(s, begin('cvB'));
+  requestAnimationFrame(frame);
+}
+const themeRefresh = () => readColors();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', themeRefresh);
+new MutationObserver(themeRefresh).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+readColors(); setStep(0); requestAnimationFrame(frame);
+window.sim = { P, STEPS, setStep, Jcalc, E1d, Esc, pathPt };
+})();
+</script>
+
+</body>
+</html>

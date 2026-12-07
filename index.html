@@ -598,5 +598,59 @@ window.sim = { P, STEPS, setStep, Jcalc, E1d, Esc, pathPt };
 })();
 </script>
 
+<script id="mathrender">
+/* 数学公式自动渲染(纯前端,无需联网):把页面文字里的纯文本公式排成分式/根号/上下标。
+   只处理 DOM 文字,不碰 <canvas>。规则:
+   ∂C/∂x、d²C/dx²、dσ/dε → 上下叠放的分式;(分子)/(分母) → 分式;√(…)、√x → 根号线;
+   x_s、T_{ab} → 下标;x^2、10^(−3)、10^{28.9} → 上标。*/
+(function () {
+  if (window.__mathRender) return; window.__mathRender = true;
+  var st = document.createElement('style');
+  st.textContent = '.mfr{display:inline-block;vertical-align:middle;text-align:center;margin:0 .15em;line-height:1.15}' +
+    '.mfr>.mn{display:block;padding:0 .2em;border-bottom:1px solid currentColor}' +
+    '.mfr>.md{display:block;padding:0 .2em}' +
+    '.mrad{white-space:nowrap}.mrad>.mrb{border-top:1px solid currentColor;padding:0 .12em;margin-left:.03em}' +
+    '.mfr,.mrad{font-size:.98em}sub.ms,sup.ms{font-size:.72em;line-height:0}';
+  document.head.appendChild(st);
+  var TOK = '[A-Za-z0-9α-ωΑ-Ω′″*₀-₉⁰-⁹.∞]';
+  var reFast = /[_^√]|[∂]|\)\/\(|\bd[²³]?[A-Za-zα-ω]/;
+  function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function conv(s) {
+    // 1. 偏/全导数分式
+    s = s.replace(new RegExp('(?<![A-Za-z0-9α-ωΑ-Ω_])((?:∂|d)[²³]?(?:[A-Za-zα-ωΑ-Ω][A-Za-z0-9α-ω₀-₉]{0,2})?)\\/((?:∂|d)[A-Za-zα-ωΑ-Ω][A-Za-z0-9α-ω₀-₉]{0,2}[²³]?)(?![A-Za-z0-9α-ω])', 'g'),
+      function (m, a, b) { return '<span class="mfr"><span class="mn">' + a + '</span><span class="md">' + b + '</span></span>'; });
+    // 2. (分子)/(分母),括号内不含括号
+    s = s.replace(/\(([^()<>]{1,40})\)\/\(([^()<>]{1,40})\)/g,
+      function (m, a, b) { return '<span class="mfr"><span class="mn">' + a + '</span><span class="md">' + b + '</span></span>'; });
+    // 3. 根号 √(…) 允许一层嵌套括号;√x 取紧跟的变量记号
+    s = s.replace(/√\(((?:[^()<>]|\([^()<>]*\))*)\)/g, function (m, a) { return '<span class="mrad">√<span class="mrb">' + a + '</span></span>'; });
+    s = s.replace(new RegExp('√(' + TOK + '+(?:_\\{[^}]*\\}|_' + TOK + '+|_[\\u4e00-\\u9fff])?(?:\\^\\{[^}]*\\}|[²³])?)', 'g'), function (m, a) { return '<span class="mrad">√<span class="mrb">' + a + '</span></span>'; });
+    // 4. 上标
+    s = s.replace(/\^\{([^}]*)\}|\^\(((?:[^()]|\([^()]*\))*)\)|\^([−+-]?[0-9A-Za-zα-ω.½¼¾∞]+)/g, function (m, a, b, c) { return '<sup class="ms">' + (a || b || c) + '</sup>'; });
+    // 5. 下标
+    s = s.replace(new RegExp('_\\{([^}]*)\\}|_(' + TOK + '+|[\\u4e00-\\u9fff])', 'g'), function (m, a, b) { return '<sub class="ms">' + (a || b) + '</sub>'; });
+    return s;
+  }
+  var SKIP = { SCRIPT: 1, STYLE: 1, CANVAS: 1, TEXTAREA: 1, INPUT: 1, SELECT: 1, TITLE: 1, OPTION: 1 };
+  function walk(n) {
+    if (n.nodeType === 3) {
+      var t = n.nodeValue; if (!reFast.test(t)) return;
+      var h = conv(esc(t)); if (h === esc(t)) return;
+      var sp = document.createElement('span'); sp.className = 'mtx'; sp.innerHTML = h;
+      n.parentNode.replaceChild(sp, n); return;
+    }
+    if (n.nodeType !== 1 || SKIP[n.tagName]) return;
+    for (var c = n.firstChild; c;) { var nx = c.nextSibling; walk(c); c = nx; }
+  }
+  var busy = false, obs;
+  function run() { if (busy) return; busy = true; if (obs) obs.disconnect(); try { walk(document.body); } catch (e) { console.warn('mathrender', e); } finally { if (obs) obs.observe(document.body, { childList: true, subtree: true, characterData: true }); busy = false; } }
+  var tm = 0; function later() { clearTimeout(tm); tm = setTimeout(run, 30); }
+  obs = new MutationObserver(later);
+  function start() { run(); obs.observe(document.body, { childList: true, subtree: true, characterData: true }); }
+  window.__mathRun = run;
+  if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+})();
+
+</script>
 </body>
 </html>

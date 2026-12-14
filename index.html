@@ -604,16 +604,46 @@ window.sim = { P, STEPS, setStep, Jcalc, E1d, Esc, pathPt };
    题型 choice:{q,o:[选项...],a:正确下标,why:判据,step:对应演示步骤}
    题型 num   :{q,num:正确数值,tol:相对容差(默认0.05),unit:'单位',why,step}
    特点:先判断再选择 · 即时给出判据 · 只计首次作答 · 题号导航着色 · 回看对应演示 · 错题回顾 · 选项随机顺序
-   · 数值计算题 · 进度本地保存 · 键盘(1-4 选择,←/→ 换题) · 保存离线版 */
+   · 数值计算题 · 本轮计分 · 键盘(1-4 选择,←/→ 换题) · 保存离线版 */
 (function () {
   var Q = window.__QUIZ; if (!Q || !Q.items || !Q.items.length || window.__quizBuilt) return; window.__quizBuilt = true;
-  var items = Q.items, N = items.length;
-  var key = 'quiz:' + (location.pathname || '') + ':' + (document.title || '').slice(0, 20);
+  const models=["紧束缚模型，等跃迁的简单超立方晶格|跃迁积分绝对值 eV 0.1|维数 维 1|带宽 eV|4 1 1|4 × 维数 × 跃迁积分绝对值", "每个原胞贡献若干轨道，计入双自旋|原胞数 个 100|每胞轨道数 个 1|最大电子数 个|2 1 1|2 × 原胞数 × 每胞轨道数"];
+  function mixQuestions(a){
+    for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
+    return a
+  }
+  function newSet(){
+    const old=mixQuestions(Q.items.slice()).sort((a,b)=>Number(a.num!==undefined)-Number(b.num!==undefined));
+    const rows=old.slice(0,Math.min(3,old.filter(x=>x.o).length));
+    rows.push(...mixQuestions(old.slice(rows.length)).slice(0,4-rows.length));
+    const paper=rows.map(x=>({...x,level:'基础'}));
+    const fmt=x=>String(+x.toPrecision(6));
+    function field(s){let [name,unit,scale]=s.split(' ');return {name,unit:unit==='1'?'':unit,scale:+scale}}
+    function known(f,v){return f.name+'为 '+fmt(v)+' '+f.unit}
+    for(const raw of models){
+      const [topic,X,Y,Z,law,formula]=raw.split('|'),x=field(X),y=field(Y),z=field(Z);
+      const [c,p,q]=law.split(' ').map(Number);
+      const values=f=>mixQuestions(Array.from({length:f.name==='维数'?3:8},(_,i)=>(i+2)*f.scale).map(v=>f.name==='维数'?v-1:v));
+      const xs=values(x),ys=values(y);
+      const val=(a,b)=>c*a**p*b**q;
+      const solve=(a,b)=>formula+'。按题给单位，'+fmt(c)+' × '+fmt(a)+'^('+p+') × '+fmt(b)+'^('+q+') ≈ '+fmt(val(a,b))+' '+z.unit+'。';
+      const intro=topic+'。';
+      paper.push({level:'基础',q:intro+known(x,xs[0])+'，'+known(y,ys[0])+'。求'+z.name+'。',num:val(xs[0],ys[0]),unit:z.unit,tol:.02,why:solve(xs[0],ys[0])});
+      const i=Math.random()<.5?0:1,inputs=[x,y],a=xs[1],b=ys[1],v=[a,b],exp=[p,q],out=val(a,b);
+      paper.push({level:'中档',q:intro+known(z,out)+'，'+known(inputs[1-i],v[1-i])+'。反求'+inputs[i].name+'。',num:v[i],unit:inputs[i].unit,tol:.02,why:'由 '+formula+'，先除以其余因子，再取相应的幂。('+fmt(out)+' / ('+fmt(c)+' × '+fmt(v[1-i])+'^('+exp[1-i]+')))^(1/'+exp[i]+') ≈ '+fmt(v[i])+' '+inputs[i].unit+'。'});
+      const A=xs[2],B=ys[2],D=xs[0],H=ys[3],ratio=val(D,H)/val(A,B);
+      const stem=intro+'在模型适用范围内，'+x.name+'变为原来的 '+fmt(D/A)+' 倍，'+y.name+'变为原来的 '+fmt(H/B)+' 倍。'+z.name+'变为原来的多少倍？';
+      const options=[ratio,1/ratio,D/A,H/B,A/D,B/H,1,ratio*2,ratio*3,ratio/2].filter((v,j,arr)=>arr.slice(0,j).every(w=>Math.abs(w/v-1)>.03)).slice(0,4);
+      paper.push({level:'中档',q:stem,o:options.map(v=>fmt(v)+' 倍'),a:0,why:formula+'。新旧结果相除，常量抵消，倍数为 '+fmt(D/A)+'^('+p+') × '+fmt(H/B)+'^('+q+') ≈ '+fmt(ratio)+'。'});
+    }
+    return mixQuestions(paper)
+  }
+  var items=newSet(), N=items.length;
   var st = { cur: 0, res: [], ord: [], tries: 0, salt: Math.floor(Math.random() * 1e6) };
-  function shuffleItems() { for (var i = items.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = items[i]; items[i] = items[j]; items[j] = t; } }
-  shuffleItems();  // 每次进入页面,题目顺序和选项顺序都重新随机
-  // 每次进入页面都从头开始(不读取旧记录)
-  if (!st.res.length) st.res = items.map(function () { return null; });
+  function shuffleItems(){items=newSet()}
+  window.addEventListener('pageshow',function(e){if(e.persisted)location.reload()});
+  
+if (!st.res.length) st.res = items.map(function () { return null; });
   function save() {}
   function shuffle(n, seed) { var a = [], i; for (i = 0; i < n; i++) a.push(i); var s = seed * 9301 + 49297; for (i = n - 1; i > 0; i--) { s = (s * 9301 + 49297) % 233280; var j = Math.floor(s / 233280 * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function ordFor(i) { var it = items[i]; if (it.num !== undefined) return null; return it.keep ? it.o.map(function (_, k) { return k; }) : shuffle(it.o.length, (i + 1) * 7 + st.tries * 13 + st.salt); }
@@ -636,16 +666,16 @@ window.sim = { P, STEPS, setStep, Jcalc, E1d, Esc, pathPt };
     '#quiz .qb.main{background:var(--accent,#46b);color:var(--accent-ink,#fff);border-color:transparent}#quiz input.qnum{padding:8px 10px;border-radius:9px;border:1px solid var(--line,#ccd);background:var(--surface,#fff);color:inherit;font:inherit;width:160px}' +
     '#quiz .qsum li{margin:4px 0}@media(prefers-reduced-motion:no-preference){#quiz .qfb{animation:qin .18s ease-out}@keyframes qin{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}}';
   document.head.appendChild(css);
-  var sec = document.createElement('section'); sec.className = 'card'; sec.id = 'quiz'; sec.setAttribute('aria-label', '随堂练习');
+  var previous=document.getElementById('quiz');if(previous)previous.remove(); var sec = document.createElement('section'); sec.className = 'card'; sec.id = 'quiz'; sec.setAttribute('aria-label', '随堂练习');
   var anchor = document.querySelector('.wrap') || document.body; anchor.appendChild(sec);
   function score() { var r = 0, w = 0; st.res.forEach(function (x) { if (x) { if (x.ok) r++; else w++; } }); return { r: r, w: w, done: r + w }; }
   function render() {
     var i = st.cur, it = items[i], rs = st.res[i], sc = score(), h = '';
-    h += '<div class="qhead"><div><h2>随堂练习 · 检验学习成果</h2><div class="qsub">先在心里判断,再作答;作答后给出判据。只计每题首次作答。' + (Q.note ? esc(Q.note) : '') + '</div></div>' +
-      '<div><button class="qb" id="qOff" title="把当前页面保存成单个 HTML 文件,断网也能用">保存离线版</button></div></div>';
+    h += '<div class="qhead"><div><h2>随堂练习 · 检验学习成果</h2><div class="qsub">每轮 6 道基础题、4 道中档题。刷新或换卷后重新出题，只计首次作答。' + (Q.note ? esc(Q.note) : '') + '</div></div>' +
+      '<div><button class="qb" id="newPaper">换一套题</button><button class="qb" id="qOff" title="把当前页面保存成单个 HTML 文件,断网也能用">保存离线版</button></div></div>';
     h += '<div class="qnav" role="group" aria-label="题号">' + items.map(function (_, k) { var c = st.res[k] ? (st.res[k].ok ? 'ok' : 'bad') : ''; return '<button class="qn ' + c + (k === i ? ' cur' : '') + '" data-k="' + k + '" aria-label="第' + (k + 1) + '题' + (c === 'ok' ? '已答对' : c === 'bad' ? '已答错' : '未作答') + '">' + (k + 1) + '</button>'; }).join('') +
       '<span class="qs">答对 ' + sc.r + ' / ' + N + (sc.done ? '(已答 ' + sc.done + ')' : '') + '</span></div>';
-    h += '<div class="qstem">第 ' + (i + 1) + ' / ' + N + ' 题 · ' + esc(it.q) + '</div>';
+    h += '<div class="qstem">第 ' + (i + 1) + ' / ' + N + ' 题 · ' + it.level + ' · ' + esc(it.q) + '</div>';
     if (it.num !== undefined) {
       var dis = rs ? ' disabled' : '';
       h += '<div><input class="qnum" id="qNum" type="text" inputmode="decimal" placeholder="填写数值' + (it.unit ? '(' + esc(it.unit) + ')' : '') + '" value="' + (rs && rs.val !== undefined ? esc(rs.val) : '') + '"' + dis + ' aria-label="答案"> ' + (it.unit ? '<span>' + esc(it.unit) + '</span> ' : '') + (rs ? '' : '<button class="qb main" id="qSub">提交</button>') + '</div>';
@@ -672,7 +702,7 @@ window.sim = { P, STEPS, setStep, Jcalc, E1d, Esc, pathPt };
       if (un.length) h += '<div>还有未作答的题:第 ' + un.join('、') + ' 题。</div>';
       if (wrong.length) { h += '<div>建议回看(按错题对应的演示步骤):</div><ul>' + wrong.map(function (k) { var s = items[k].step; return '<li>第 ' + (k + 1) + ' 题' + (typeof s === 'number' ? ' → 演示第 ' + (s + 1) + ' 步 <button class="qb" data-back="' + s + '">跳转</button>' : '') + '</li>'; }).join('') + '</ul>'; }
       else if (!un.length) h += '<div>全部答对,可以进入下一页了。</div>';
-      h += '<div class="qbtns"><button class="qb" id="qRetry">重练(题目和选项顺序都会重新打乱)</button></div></div>';
+      h += '<div class="qbtns"><button class="qb" id="qRetry">重新出题</button></div></div>';
     }
     sec.innerHTML = h; bind();
   }
@@ -693,7 +723,9 @@ window.sim = { P, STEPS, setStep, Jcalc, E1d, Esc, pathPt };
     function jump(s) { try { window.sim.setStep(s); } catch (e) {} window.scrollTo({ top: 0, behavior: 'smooth' }); }
     var bk = document.getElementById('qBack'); if (bk) bk.onclick = function () { jump(items[st.cur].step); };
     sec.querySelectorAll('[data-back]').forEach(function (b) { b.onclick = function () { jump(+b.dataset.back); }; });
-    var rt = document.getElementById('qRetry'); if (rt) rt.onclick = function () { st.tries++; st.salt = Math.floor(Math.random() * 1e6); shuffleItems(); st.res = items.map(function () { return null; }); st.ord = []; st.cur = 0; st.showSum = false; save(); render(); };
+    function renew() { st.tries++; st.salt = Math.floor(Math.random() * 1e6); shuffleItems(); st.res = items.map(function () { return null; }); st.ord = []; st.cur = 0; st.showSum = false; save(); render(); };
+    document.getElementById('newPaper').onclick=function(){if(!score().done||confirm('清空本轮记录并换一套题？'))renew()};
+    var rt=document.getElementById('qRetry');if(rt)rt.onclick=renew;
     var off = document.getElementById('qOff'); if (off) off.onclick = function () { var html = '<!doctype html>\n' + document.documentElement.outerHTML; var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' })); a.download = (document.title.split(/[:：]/)[0] || '离线版').slice(0, 30) + '.html'; document.body.appendChild(a); a.click(); a.remove(); };
   }
   sec.addEventListener('keydown', function (e) {

@@ -612,11 +612,64 @@ window.sim = { P, STEPS, setStep, Jcalc, E1d, Esc, pathPt };
     for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
     return a
   }
+function courseProgress(){
+ const key='course-review-v5:'+location.pathname.replace(/index\.html$/,'');
+ let state={miss:[],past:[],passed:[]},available=true;
+ function read(){try{const stored=localStorage.getItem(key);if(stored)state=JSON.parse(stored)}catch{available=false}}
+ function write(){try{localStorage.setItem(key,JSON.stringify(state))}catch{available=false}}
+ function shuffle(a){for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+ function record(item,ok){
+  read(); state.miss=state.miss.filter(t=>t.q!==item.q);
+  state.passed=state.passed.filter(t=>t!==item.q);
+  if(ok)state.passed=[item.q,...state.passed].slice(0,1000);
+  else state.miss.push(item);
+  write()
+ }
+ function draw(pool,factor=1){
+  read();
+  const paper=[],pending=new Set(state.miss.map(t=>t.q)),passed=new Set(state.passed);
+  const unique=Array.from(new Map(pool.map(x=>[x.q,x])).values());
+  for(const [level,limit] of [['基础',6*factor],['中档',4*factor]]){
+   const due=state.miss.filter(t=>t.level===level).slice(0,limit-1);
+   paper.push(...due.map(x=>({...x,review:true})));
+   const seen=new Set(due.map(x=>x.family||x.q));
+   const candidates=shuffle(unique.filter(t=>t.level===level&&!pending.has(t.q)));
+   const conceptual=t=>t.data?typeof t.family==='number'&&!/\d+%|\d+ g/.test(t.q):!t.fig;
+   let target=(level==='基础'?3:1)*factor-due.filter(conceptual).length;
+   const rank=t=>{let age=state.past.indexOf(t.q);return (conceptual(t)===(target>0)?0:30)+(age<0?0:500-age*1.5)+(passed.has(t.q)?1000:0)+(seen.has(t.family||t.q)?80:0)};
+   for(let j=due.length;j<limit;j++){
+    candidates.sort((a,b)=>rank(a)-rank(b));
+    const x=candidates.shift();if(!x)break;
+    if(conceptual(x))target--;paper.push(x);seen.add(x.family||x.q)
+   }
+  }
+  const r=paper.filter(x=>x.review),fresh=paper.filter(x=>!x.review);
+  state.miss=state.miss.filter(t=>!r.some(x=>x.q===t.q)).concat(r);
+  state.past=[...new Set([...paper.map(t=>t.q),...state.past])].slice(0,300);write();
+  return [...shuffle(r),...shuffle(fresh)]
+ }
+ return {record,draw,status:()=> '待复习 '+state.miss.length+' 题 · '+(available?'本机保存，答对移出':'当前浏览器无法保存记录')};
+}
+const progressBook=courseProgress();
+const terms="跃迁积分:描述不同格点轨道之间耦合的矩阵元|带宽:一条能带的最高能量与最低能量之差|在位能:哈密顿量在单个局域轨道上的对角元|最近邻近似:只保留不同格点间最短距离的跃迁|原子极限:格点间耦合趋于零的极限".split('|').map(t=>t.split(':'));
   function newSet(){
-    const old=mixQuestions(Q.items.slice()).sort((a,b)=>Number(a.num!==undefined)-Number(b.num!==undefined));
-    const rows=old.slice(0,Math.min(3,old.filter(x=>x.o).length));
-    rows.push(...mixQuestions(old.slice(rows.length)).slice(0,4-rows.length));
-    const paper=rows.map(x=>({...x,level:'基础'}));
+    const pool=Q.items.map(x=>({...x,level:'基础'}));
+    terms.forEach(([name,desc],idx)=>{
+     for(let side=0;side<2;side++){
+      const o=[terms[idx][side],...mixQuestions(terms.filter((_,j)=>j!==idx).map(t=>t[side])).slice(0,3)];
+      pool.push({family:name,level:'基础',q:side?'哪一项最准确地描述了「'+name+'」？':'下述描述对应哪个概念？'+desc+'。',o,a:0,why:name+'指'+desc+'。'})
+     }
+     for(let delta=1;delta<5;delta++){
+      let other=terms[(idx+delta)%5],third=terms[(idx+delta%4+1)%5];
+      pool.push({family:name,level:'基础',q:'有同学将「'+name+'」解释为「'+other[1]+'」。若保留这段解释，应将术语改成什么？',o:[other[0],name,third[0],terms[(idx+(delta+1)%4+1)%5][0]],a:0,why:other[1]+'对应'+other[0]+'。'+name+'指'+desc+'。'});
+      pool.push({family:'pair'+idx,level:'中档',q:'依次辨认两项特征。① '+desc+'。② '+other[1]+'。',o:[name+'、'+other[0],other[0]+'、'+name,name+'、'+third[0],third[0]+'、'+other[0]],a:0,why:'① 对应'+name+'，② 对应'+other[0]+'。'+third[0]+'指'+third[1]+'。'})
+     }
+    });
+    for(let j=0;j<14;j++)pool.push(...variants());
+    return progressBook.draw(pool);
+  }
+  function variants(){
+    const paper=[];
     const fmt=x=>String(+x.toPrecision(6));
     function field(s){let [name,unit,scale]=s.split(' ');return {name,unit:unit==='1'?'':unit,scale:+scale}}
     function known(f,v){return f.name+'为 '+fmt(v)+' '+f.unit}
@@ -628,15 +681,23 @@ window.sim = { P, STEPS, setStep, Jcalc, E1d, Esc, pathPt };
       const val=(a,b)=>c*a**p*b**q;
       const solve=(a,b)=>formula+'。按题给单位，'+fmt(c)+' × '+fmt(a)+'^('+p+') × '+fmt(b)+'^('+q+') ≈ '+fmt(val(a,b))+' '+z.unit+'。';
       const intro=topic+'。';
-      paper.push({level:'基础',q:intro+known(x,xs[0])+'，'+known(y,ys[0])+'。求'+z.name+'。',num:val(xs[0],ys[0]),unit:z.unit,tol:.02,why:solve(xs[0],ys[0])});
+      paper.push({family:topic+'direct',fig:[models.indexOf(raw),xs[0],ys[0]],level:'基础',q:intro+known(x,xs[0])+'，'+known(y,ys[0])+'。求'+z.name+'。',num:val(xs[0],ys[0]),unit:z.unit,tol:.02,why:solve(xs[0],ys[0])});
       const i=Math.random()<.5?0:1,inputs=[x,y],a=xs[1],b=ys[1],v=[a,b],exp=[p,q],out=val(a,b);
-      paper.push({level:'中档',q:intro+known(z,out)+'，'+known(inputs[1-i],v[1-i])+'。反求'+inputs[i].name+'。',num:v[i],unit:inputs[i].unit,tol:.02,why:'由 '+formula+'，先除以其余因子，再取相应的幂。('+fmt(out)+' / ('+fmt(c)+' × '+fmt(v[1-i])+'^('+exp[1-i]+')))^(1/'+exp[i]+') ≈ '+fmt(v[i])+' '+inputs[i].unit+'。'});
-      const A=xs[2],B=ys[2],D=xs[0],H=ys[3],ratio=val(D,H)/val(A,B);
+      paper.push({family:topic+'inv'+i,fig:[models.indexOf(raw),null,v[1-i],null,!!i],level:'中档',q:intro+known(z,out)+'，'+known(inputs[1-i],v[1-i])+'。反求'+inputs[i].name+'。',num:v[i],unit:inputs[i].unit,tol:.02,why:'由 '+formula+'，先除以其余因子，再取相应的幂。('+fmt(out)+' / ('+fmt(c)+' × '+fmt(v[1-i])+'^('+exp[1-i]+')))^(1/'+exp[i]+') ≈ '+fmt(v[i])+' '+inputs[i].unit+'。'});
+      const A=xs[2],B=ys[2],D=xs[0],H=ys[3]??ys[1],ratio=val(D,H)/val(A,B);
       const stem=intro+'在模型适用范围内，'+x.name+'变为原来的 '+fmt(D/A)+' 倍，'+y.name+'变为原来的 '+fmt(H/B)+' 倍。'+z.name+'变为原来的多少倍？';
       const options=[ratio,1/ratio,D/A,H/B,A/D,B/H,1,ratio*2,ratio*3,ratio/2].filter((v,j,arr)=>arr.slice(0,j).every(w=>Math.abs(w/v-1)>.03)).slice(0,4);
-      paper.push({level:'中档',q:stem,o:options.map(v=>fmt(v)+' 倍'),a:0,why:formula+'。新旧结果相除，常量抵消，倍数为 '+fmt(D/A)+'^('+p+') × '+fmt(H/B)+'^('+q+') ≈ '+fmt(ratio)+'。'});
+      paper.push({family:topic+'ratio',fig:[models.indexOf(raw),A,B,D,false,H],level:'中档',q:stem,o:options.map(v=>fmt(v)+' 倍'),a:0,why:formula+'。新旧结果相除，常量抵消，倍数为 '+fmt(D/A)+'^('+p+') × '+fmt(H/B)+'^('+q+') ≈ '+fmt(ratio)+'。'});
+
+      const fixed=ys[0],base=val(A,fixed),next=val(D,fixed),y2=val(A,H),diff=Math.abs(next-base);
+      const add=(family,level,text,num,unit,why,fig)=>paper.push({family:topic+family,level,q:intro+text,num,unit,why,tol:.02,fig});
+      const fig=[models.indexOf(raw),A,fixed,D];
+      add('delta','中档',known(y,fixed)+'不变，'+x.name+'从 '+fmt(A)+' 变为 '+fmt(D)+' '+x.unit+'。求'+z.name+'变化量的绝对值。',diff,z.unit,'分别代入'+formula+'，两次结果为 '+fmt(base)+' 和 '+fmt(next)+'，差值的绝对值为 '+fmt(diff)+'。',fig);
+      add('percent','中档',known(x,A)+'不变，'+y.name+'从 '+fmt(fixed)+' 变为 '+fmt(H)+' '+y.unit+'。求'+z.name+'相对初值的变化百分比，取绝对值。',Math.abs(y2/base-1)*100,'%','初值为 '+fmt(base)+'，新值为 '+fmt(y2)+'。用差的绝对值除以初值，再乘 100%。',[models.indexOf(raw),fixed,A,H,true]);
+      const rise=next>base;
+      paper.push({family:topic+'trend',q:intro+known(y,fixed)+'不变，'+x.name+'从 '+fmt(A)+' 变为 '+fmt(D)+' '+x.unit+'。'+z.name+'如何变化？',level:'基础',o:['增大','减小','不变','无法判断'],a:rise?0:1,why:formula+'。初值为 '+fmt(base)+'，末值为 '+fmt(next)+'。',fig});
     }
-    return mixQuestions(paper)
+    return paper
   }
   var items=newSet(), N=items.length;
   var st = { cur: 0, res: [], ord: [], tries: 0, salt: Math.floor(Math.random() * 1e6) };
@@ -668,14 +729,60 @@ if (!st.res.length) st.res = items.map(function () { return null; });
   document.head.appendChild(css);
   var previous=document.getElementById('quiz');if(previous)previous.remove(); var sec = document.createElement('section'); sec.className = 'card'; sec.id = 'quiz'; sec.setAttribute('aria-label', '随堂练习');
   var anchor = document.querySelector('.wrap') || document.body; anchor.appendChild(sec);
+function chart(data,reveal=true){
+ const [id,a,b,d,swap,nextB]=data;
+ const [topic,X,Y,Z,law]=models[id].split('|'),[c,p,q]=law.split(' ').map(Number);
+ const [x,xu,dx]=(swap?Y:X).split(' '),[y,yu]=(swap?X:Y).split(' '),[z,zu]=Z.split(' ');
+ const unit=u=>u==='1'?'':' '+u,fmt=n=>String(+n.toPrecision(4));
+ const f=t=>c*t**(swap?q:p)*b**(swap?p:q),lo=+dx*(x==='维数'?1:2),hi=+dx*(x==='维数'?3:9);
+ const sx=t=>68+354*(t-lo)/(hi-lo),max=Math.max(f(lo),f(hi))*1.1,sy=t=>191-148*f(t)/max;
+ if(nextB!=null)return '<div style="display:flex;align-items:center;flex-wrap:wrap"><div style="flex:1 1 200px">'+chart([id,a,b],reveal)+'</div><div style="flex:1 1 200px">'+chart([id,d,nextB],reveal).replace('绿点为初值','绿点为新值')+'</div></div>';
+ const discrete=/个|条|维|价数|周期数|系数为整数|配位数|序号|正整数/.test(x+xu);
+ let s='<svg role="img" aria-label="'+x+'和'+z+'关系图" style="display:block;width:100%;max-width:550px;margin:auto" viewBox="0 0 462 248" font-size="13" fill="currentColor"><text x="10" y="19">'+z+unit(zu)+'</text>';
+ for(let j=0;j<=4;j++){
+  let h=191-37*j;
+  s+='<path d="M68 '+h+'H422" stroke="currentColor" opacity=".16"/><text x="60" y="'+(h+4)+'" text-anchor="end">'+(reveal?fmt(j*max/4):j===0?'0':'')+'</text>';
+ }
+ s+='<path d="M68 37V191H426" stroke="currentColor" fill="none"/>';
+ if(!discrete)s+='<polyline points="'+Array.from({length:91},(_,j)=>{let t=lo+(hi-lo)*j/90;return sx(t)+','+sy(t)}).join(' ')+'" fill="none" stroke="#2689db" stroke-width="3"/>';
+ for(let i=0;i<=Math.round((hi-lo)/dx);i++){
+  const t=lo+i*dx;
+  s+='<text x="'+sx(t)+'" y="210" text-anchor="middle">'+fmt(t)+'</text>';
+  if(discrete)s+='<circle cx="'+sx(t)+'" cy="'+sy(t)+'" r="4" fill="#2689db"/>';
+ }
+ for(const [v,color] of [[a,'#078977'],[d,'#ed8141']]){
+  if(v==null)continue;
+  s+='<path d="M'+sx(v)+' 191V'+sy(v)+'" stroke="'+color+'" stroke-dasharray="4 4"/><circle cx="'+sx(v)+'" cy="'+sy(v)+'" r="6" fill="'+color+'" stroke="white" stroke-width="1.5"/>';
+ }
+ return s+'<text x="248" y="238" text-anchor="middle">'+x+unit(xu)+'</text></svg><div style="text-align:center;font-size:13px">'+y+' = '+fmt(b)+unit(yu)+(a==null?'':'　·　绿点为初值')+(d!=null?'，橙点为新值':'')+(reveal&&a!=null?'　'+z+'：'+fmt(f(a))+(d!=null?' → '+fmt(f(d)):'')+unit(zu):'　·　趋势示意')+'</div>'
+}
+function mountLab(){document.getElementById('relationLab')?.remove();
+ const section=document.createElement('section');section.id='relationLab';section.className='card';section.style.cssText='margin:16px auto;padding:18px;max-width:1140px';
+ section.innerHTML='<h2 style="font-size:18px;margin:0 0 10px">读图实验</h2><div style="display:flex;flex-wrap:wrap;align-items:center;gap:20px"><div id="labPlot" style="flex:1 1 350px;min-width:0"></div><div style="flex:1 1 240px;min-width:0"><select aria-label="切换计算模型" style="width:100%;padding:8px;font-size:14px;border-radius:8px">'+models.map((v,i)=>'<option value="'+i+'">'+v.split('|')[0]+'</option>').join('')+'</select><div id="labKnobs"></div></div></div>';
+ sec.before(section);
+ const pick=section.querySelector('select'),knobs=section.querySelector('#labKnobs');
+ function change(){
+  const i=+pick.value,parts=models[i].split('|'),params=parts.slice(1,3).map(f=>f.split(' '));
+  knobs.innerHTML=params.map(([n,u,scale])=>'<label style="display:block;margin:15px 0">'+n+'　<b></b><input style="display:block;width:100%;margin:8px 0" type="range" '+(n==='维数'?'min="1" max="3" value="2"':'min="2" max="9" value="5"')+'></label>').join('')+'<p style="font-size:14px;line-height:1.75">'+parts[3].split(' ')[0]+' = '+parts[5]+'。拖动第一项看绿点移动，改变第二项比较曲线或点列。</p>';
+  function update(){
+   const v=Array.from(knobs.querySelectorAll('input'),(el,j)=>{const n=+(el.value*params[j][2]).toPrecision(5);el.previousElementSibling.textContent=n+(params[j][1]==='1'?'':' '+params[j][1]);return n});
+   section.querySelector('#labPlot').innerHTML=chart([i,...v])
+  }
+  knobs.oninput=update;update()
+ }
+ pick.onchange=change;change()
+}
+mountLab();
+let quizTesting=false;
   function score() { var r = 0, w = 0; st.res.forEach(function (x) { if (x) { if (x.ok) r++; else w++; } }); return { r: r, w: w, done: r + w }; }
   function render() {
     var i = st.cur, it = items[i], rs = st.res[i], sc = score(), h = '';
-    h += '<div class="qhead"><div><h2>随堂练习 · 检验学习成果</h2><div class="qsub">每轮 6 道基础题、4 道中档题。刷新或换卷后重新出题，只计首次作答。' + (Q.note ? esc(Q.note) : '') + '</div></div>' +
+    h += '<div class="qhead"><div><h2>随堂练习 · 检验学习成果</h2><div class="qsub">每轮 6 道基础题、4 道中档题。刷新或换卷优先复习错题。' + progressBook.status() + '。' + (Q.note ? esc(Q.note) : '') + '</div></div>' +
       '<div><button class="qb" id="newPaper">换一套题</button><button class="qb" id="qOff" title="把当前页面保存成单个 HTML 文件,断网也能用">保存离线版</button></div></div>';
     h += '<div class="qnav" role="group" aria-label="题号">' + items.map(function (_, k) { var c = st.res[k] ? (st.res[k].ok ? 'ok' : 'bad') : ''; return '<button class="qn ' + c + (k === i ? ' cur' : '') + '" data-k="' + k + '" aria-label="第' + (k + 1) + '题' + (c === 'ok' ? '已答对' : c === 'bad' ? '已答错' : '未作答') + '">' + (k + 1) + '</button>'; }).join('') +
       '<span class="qs">答对 ' + sc.r + ' / ' + N + (sc.done ? '(已答 ' + sc.done + ')' : '') + '</span></div>';
-    h += '<div class="qstem">第 ' + (i + 1) + ' / ' + N + ' 题 · ' + it.level + ' · ' + esc(it.q) + '</div>';
+    h += '<div class="qstem">第 ' + (i + 1) + ' / ' + N + ' 题 · ' + (it.review?'错题复习 · ':'') + it.level + ' · ' + esc(it.q) + '</div>';
+    if(it.fig)h+='<div style="max-width:500px;margin:8px auto 16px">'+chart(it.fig,!!rs)+'</div>';
     if (it.num !== undefined) {
       var dis = rs ? ' disabled' : '';
       h += '<div><input class="qnum" id="qNum" type="text" inputmode="decimal" placeholder="填写数值' + (it.unit ? '(' + esc(it.unit) + ')' : '') + '" value="' + (rs && rs.val !== undefined ? esc(rs.val) : '') + '"' + dis + ' aria-label="答案"> ' + (it.unit ? '<span>' + esc(it.unit) + '</span> ' : '') + (rs ? '' : '<button class="qb main" id="qSub">提交</button>') + '</div>';
@@ -710,7 +817,7 @@ if (!st.res.length) st.res = items.map(function () { return null; });
     var i = st.cur, it = items[i]; if (st.res[i]) return; var ok;
     if (it.num !== undefined) { var v = parseFloat(String(val).replace(/[,，\s]/g, '').replace(/[−–]/g, '-').replace('×10^', 'e').replace('×10', 'e')); if (isNaN(v)) { var el = document.getElementById('qNum'); if (el) { el.focus(); el.style.borderColor = '#d33'; } return; } var tol = it.tol || 0.05; ok = Math.abs(v - it.num) <= Math.abs(it.num) * tol + 1e-12; st.res[i] = { ok: ok, val: String(val) }; }
     else { ok = pick === it.a; st.res[i] = { ok: ok, pick: pick }; }
-    save(); render(); var fb = sec.querySelector('.qfb'); if (fb && fb.scrollIntoView) fb.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if(!quizTesting)progressBook.record(it,ok);save(); render(); var fb = sec.querySelector('.qfb'); if (fb && fb.scrollIntoView) fb.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   function go(k) { st.cur = Math.max(0, Math.min(N - 1, k)); st.showSum = false; render(); }
   function bind() {
@@ -724,7 +831,7 @@ if (!st.res.length) st.res = items.map(function () { return null; });
     var bk = document.getElementById('qBack'); if (bk) bk.onclick = function () { jump(items[st.cur].step); };
     sec.querySelectorAll('[data-back]').forEach(function (b) { b.onclick = function () { jump(+b.dataset.back); }; });
     function renew() { st.tries++; st.salt = Math.floor(Math.random() * 1e6); shuffleItems(); st.res = items.map(function () { return null; }); st.ord = []; st.cur = 0; st.showSum = false; save(); render(); };
-    document.getElementById('newPaper').onclick=function(){if(!score().done||confirm('清空本轮记录并换一套题？'))renew()};
+    document.getElementById('newPaper').onclick=function(){if(!score().done||confirm('换卷复习错题并补充新题？'))renew()};
     var rt=document.getElementById('qRetry');if(rt)rt.onclick=renew;
     var off = document.getElementById('qOff'); if (off) off.onclick = function () { var html = '<!doctype html>\n' + document.documentElement.outerHTML; var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' })); a.download = (document.title.split(/[:：]/)[0] || '离线版').slice(0, 30) + '.html'; document.body.appendChild(a); a.click(); a.remove(); };
   }
@@ -735,7 +842,7 @@ if (!st.res.length) st.res = items.map(function () { return null; });
     else if (/^[1-6]$/.test(e.key) && it.num === undefined && !st.res[st.cur] && st.ord[st.cur]) { var k = +e.key - 1; if (k < it.o.length) answer(st.ord[st.cur][k]); }
   });
   // 自检:逐题按正确答案作答,核对判对、演示步骤是否存在(不留下记录)
-  window.__quizSelfTest = function () {
+  window.__quizSelfTest = function () {quizTesting=true;
     var out = { N: N, bad: [] }, bak = st.res.slice(), cur0 = st.cur;
     st.res = items.map(function () { return null; }); st.ord = [];
     for (var i = 0; i < N; i++) {
@@ -744,7 +851,7 @@ if (!st.res.length) st.res = items.map(function () { return null; });
       if (!st.res[i] || !st.res[i].ok) out.bad.push('wrong' + i);
       if (typeof it.step === 'number' && !(window.sim && typeof window.sim.setStep === 'function' && (!window.sim.STEPS || it.step < window.sim.STEPS.length))) out.bad.push('step' + i);
     }
-    out.score = score().r; st.res = bak; st.cur = cur0; st.ord = []; save(); render(); return out;
+    quizTesting=false;out.score = score().r; st.res = bak; st.cur = cur0; st.ord = []; save(); render(); return out;
   };
   // 第一题:跳到第一道未答的题
   for (var q0 = 0; q0 < N; q0++) if (!st.res[q0]) { st.cur = q0; break; }

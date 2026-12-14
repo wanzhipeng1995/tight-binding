@@ -729,6 +729,40 @@ if (!st.res.length) st.res = items.map(function () { return null; });
   document.head.appendChild(css);
   var previous=document.getElementById('quiz');if(previous)previous.remove(); var sec = document.createElement('section'); sec.className = 'card'; sec.id = 'quiz'; sec.setAttribute('aria-label', '随堂练习');
   var anchor = document.querySelector('.wrap') || document.body; anchor.appendChild(sec);
+function courseFigure(data,lab=false){
+ const [id,a,b,d,swap,h]=data,[topic,X,Y,Z,law]=models[id].split('|'),[c,p,q]=law.split(' ').map(Number);
+ const x=swap?b:a,y=swap?a:b,fmt=v=>String(+v.toPrecision(4));
+ const fields=[X,Y,Z].map(f=>f.split(' ')),u=x==null?5:x/fields[0][2],v=y==null?5:y/fields[1][2];
+ const ink='#273e59',blue='#2267bf',red='#c74732',teal='#007c72',soft='#dbecff',warm='#ffe3d5',mint='#c8f2e8',white='#fff';
+ let g='';
+ function path(s,color=ink,w=2,fill='none',dash=''){g+='<path d="'+s+'" stroke="'+color+'" stroke-width="'+w+'" fill="'+fill+'" stroke-dasharray="'+dash+'"/>'}
+ function line(x,y,X,Y,col=ink,w=2,dash=''){path('M'+x+' '+y+'L'+X+' '+Y,col,w,'none',dash)}
+ function rect(x,y,w,h,fill=soft,col=ink,r=4){g+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+r+'" fill="'+fill+'" stroke="'+col+'" stroke-width="1.8"/>'}
+ function dot(x,y,r=6,fill=blue,col=white){g+='<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+fill+'" stroke="'+col+'" stroke-width="1.6"/>'}
+ function label(x,y,s,col=ink,size=15){g+='<text x="'+x+'" y="'+y+'" font-size="'+size+'" font-weight="600" text-anchor="middle" fill="'+col+'">'+s+'</text>'}
+ function arrow(x,y,X,Y,col=blue,w=2.5){
+ const t=Math.atan2(Y-y,X-x),l=Math.cos(t),m=Math.sin(t);line(x,y,X,Y,col,w);
+ path('M'+(X-9*l-4*m)+' '+(Y-9*m+4*l)+'L'+X+' '+Y+'L'+(X-9*l+4*m)+' '+(Y-9*m-4*l)+'Z',col,1,col)}
+ function dim(x,X,y,s,col=ink){line(x,y,X,y,col,1.4);for(let a of [x,X])line(a,y-6,a,y+6,col,1.5);label((x+X)/2,y-7,s,col)}
+ function repeat(n,f){for(let j=0;j<n;j++)f(j)}
+ function wave(x,y,w,n,r,col=blue){let s='M'+x+' '+y;repeat(121,j=>s+='L'+(x+w*j/120)+' '+(y-r*Math.sin(n*j*Math.PI/60)));path(s,col,2.6)}
+ function lattice(f){repeat(5,j=>repeat(9,i=>f(112+32*i,23+j*28,i,j)))}
+ function box(x,y,w,h){
+ path('M'+x+' '+y+'l38 -22h'+w+'l-38 22Z',blue,1.7,soft);
+ path('M'+(x+w)+' '+y+'l38 -22v'+h+'l-38 22Z',blue,1.7,'#b8d9ff');rect(x,y,w,h,'#eaf5ff',blue,0)}
+ function axis(){arrow(62,138,433,138,ink);arrow(62,138,62,13,ink);label(40,26,'E');label(446,144,'k')}
+ function heat(x,y){repeat(3,i=>{let a=x+14*i;path('M'+a+' '+y+'q-9 -9 0 -18t0 -18',red,2.5)})}
+ if(!id){axis();wave(96,84,268,1,16+u*4);dim(115,320,155,'');line(383,68-u*4,383,100+u*4,red,3);label(406,89,'W',red)}
+else{repeat(5,i=>{dot(80+i*80,90,15,blue);repeat(v,j=>line(61+i*80,67-6*j,99+i*80,67-6*j,teal,2))});label(240,140,'各原胞的局域轨道')}
+
+ function field(i,value,next){
+ const [n,unit]=fields[i];
+ return n+' '+(value==null?'?':h!=null?'× '+fmt(next/value):fmt(value)+(next!=null?' → '+fmt(next):'')+(unit==='1'?'':' '+unit))
+ }
+ const caption=field(0,x,swap?null:d)+'　·　'+field(1,y,swap?d:h);
+ return '<figure style="margin:8px auto;max-width:560px;border-radius:14px;overflow:hidden;height:auto;background:#f6f9fe;color:'+ink+';border:1px solid #dbe6f2"><svg role="img" aria-label="'+topic+'示意图" viewBox="0 0 480 166" style="display:block;width:100%;height:auto;max-height:none;position:static;pointer-events:none" stroke-linejoin="round" stroke-linecap="round">'+g+'</svg><figcaption style="border-top:1px solid #dce7f3;text-align:center;padding:8px 10px;font-size:13px;line-height:1.7">'+caption+(lab?'<br><b style="color:'+teal+'">'+field(2,c*x**p*y**q)+'</b>':'')+'</figcaption></figure>'
+}
+
 function chart(data,reveal=true){
  const [id,a,b,d,swap,nextB]=data;
  const [topic,X,Y,Z,law]=models[id].split('|'),[c,p,q]=law.split(' ').map(Number);
@@ -758,15 +792,16 @@ function chart(data,reveal=true){
 }
 function mountLab(){document.getElementById('relationLab')?.remove();
  const section=document.createElement('section');section.id='relationLab';section.className='card';section.style.cssText='margin:16px auto;padding:18px;max-width:1140px';
- section.innerHTML='<h2 style="font-size:18px;margin:0 0 10px">读图实验</h2><div style="display:flex;flex-wrap:wrap;align-items:center;gap:20px"><div id="labPlot" style="flex:1 1 350px;min-width:0"></div><div style="flex:1 1 240px;min-width:0"><select aria-label="切换计算模型" style="width:100%;padding:8px;font-size:14px;border-radius:8px">'+models.map((v,i)=>'<option value="'+i+'">'+v.split('|')[0]+'</option>').join('')+'</select><div id="labKnobs"></div></div></div>';
+ section.innerHTML='<h2 style="font-size:18px;margin:0 0 10px">读图实验</h2><div style="display:flex;gap:8px;margin-bottom:10px"><button type="button" class="qb" data-scene-mode="0">模型示意</button><button type="button" class="qb" data-scene-mode="1">关系曲线</button></div><div style="display:flex;flex-wrap:wrap;align-items:center;gap:20px"><div id="labPlot" style="flex:1 1 350px;min-width:0"></div><div style="flex:1 1 240px;min-width:0"><select aria-label="切换计算模型" style="width:100%;padding:8px;font-size:14px;border-radius:8px">'+models.map((v,i)=>'<option value="'+i+'">'+v.split('|')[0]+'</option>').join('')+'</select><div id="labKnobs"></div></div></div>';
  sec.before(section);
- const pick=section.querySelector('select'),knobs=section.querySelector('#labKnobs');
+ let curveMode=false;const pick=section.querySelector('select'),knobs=section.querySelector('#labKnobs');
  function change(){
   const i=+pick.value,parts=models[i].split('|'),params=parts.slice(1,3).map(f=>f.split(' '));
-  knobs.innerHTML=params.map(([n,u,scale])=>'<label style="display:block;margin:15px 0">'+n+'　<b></b><input style="display:block;width:100%;margin:8px 0" type="range" '+(n==='维数'?'min="1" max="3" value="2"':'min="2" max="9" value="5"')+'></label>').join('')+'<p style="font-size:14px;line-height:1.75">'+parts[3].split(' ')[0]+' = '+parts[5]+'。拖动第一项看绿点移动，改变第二项比较曲线或点列。</p>';
+  knobs.innerHTML=params.map(([n,u,scale])=>'<label style="display:block;margin:15px 0">'+n+'　<b></b><input style="display:block;width:100%;margin:8px 0" type="range" '+(n==='维数'?'min="1" max="3" value="2"':'min="2" max="9" value="5"')+'></label>').join('')+'<p style="font-size:14px;line-height:1.75">'+parts[3].split(' ')[0]+' = '+parts[5]+'。拖动滑块看数值变化。示意图不按比例绘制，可切换到关系曲线比较。</p>';
   function update(){
    const v=Array.from(knobs.querySelectorAll('input'),(el,j)=>{const n=+(el.value*params[j][2]).toPrecision(5);el.previousElementSibling.textContent=n+(params[j][1]==='1'?'':' '+params[j][1]);return n});
-   section.querySelector('#labPlot').innerHTML=chart([i,...v])
+   section.querySelector('#labPlot').innerHTML=curveMode?chart([i,...v]):courseFigure([i,...v],true);
+   section.querySelectorAll('[data-scene-mode]').forEach(btn=>{const active=+btn.dataset.sceneMode===Number(curveMode);btn.style.cssText='cursor:pointer;border:1px solid #b0c8dc;padding:6px 12px;border-radius:8px;background:'+(active?'#205cad;color:white':'#f4f8fc;color:#234661');btn.setAttribute('aria-pressed',active);btn.onclick=()=>{curveMode=!!+btn.dataset.sceneMode;update()}})
   }
   knobs.oninput=update;update()
  }
@@ -782,7 +817,7 @@ let quizTesting=false;
     h += '<div class="qnav" role="group" aria-label="题号">' + items.map(function (_, k) { var c = st.res[k] ? (st.res[k].ok ? 'ok' : 'bad') : ''; return '<button class="qn ' + c + (k === i ? ' cur' : '') + '" data-k="' + k + '" aria-label="第' + (k + 1) + '题' + (c === 'ok' ? '已答对' : c === 'bad' ? '已答错' : '未作答') + '">' + (k + 1) + '</button>'; }).join('') +
       '<span class="qs">答对 ' + sc.r + ' / ' + N + (sc.done ? '(已答 ' + sc.done + ')' : '') + '</span></div>';
     h += '<div class="qstem">第 ' + (i + 1) + ' / ' + N + ' 题 · ' + (it.review?'错题复习 · ':'') + it.level + ' · ' + esc(it.q) + '</div>';
-    if(it.fig)h+='<div style="max-width:500px;margin:8px auto 16px">'+chart(it.fig,!!rs)+'</div>';
+    if(it.fig)h+='<div style="max-width:500px;margin:8px auto 16px">'+courseFigure(it.fig)+'</div>';
     if (it.num !== undefined) {
       var dis = rs ? ' disabled' : '';
       h += '<div><input class="qnum" id="qNum" type="text" inputmode="decimal" placeholder="填写数值' + (it.unit ? '(' + esc(it.unit) + ')' : '') + '" value="' + (rs && rs.val !== undefined ? esc(rs.val) : '') + '"' + dis + ' aria-label="答案"> ' + (it.unit ? '<span>' + esc(it.unit) + '</span> ' : '') + (rs ? '' : '<button class="qb main" id="qSub">提交</button>') + '</div>';
